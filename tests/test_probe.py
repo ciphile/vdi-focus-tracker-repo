@@ -2,6 +2,7 @@
 import time
 import unittest
 
+from focus.logs import get_logger
 from focus.probe import WindowsProbe
 from tests.helpers import FakeWin32, make_cfg
 import tempfile
@@ -83,6 +84,40 @@ class ProbeTest(unittest.TestCase):
         del self.w.windows[self.vdi]
         self.w.fg = self.chrome
         self.assertEqual(self.state()["vdi_state"], "absent")
+
+    def test_hidden_frame_counts_as_minimized(self):
+        """Log thật 03/12: bấm thu nhỏ VDI toàn màn hình, Citrix ẩn hẳn khung Desktop Viewer (IsWindowVisible = 0):
+        trước đây ra "absent" và bot báo nhầm «VDI đã đóng». Khung còn nhưng ẩn = thu nhỏ; hiện lại là foreground ngay."""
+        self.assertEqual(self.state()["vdi_state"], "foreground")
+        self.w.windows[self.vdi]["visible"] = False
+        self.w.fg = self.chrome
+        with self.assertLogs(get_logger(), level="INFO") as logs:
+            for _ in range(3):
+                self.assertEqual(self.state()["vdi_state"], "minimized")
+        self.assertEqual(sum("đang ẩn" in l for l in logs.output), 1, "chỉ ghi log 1 lần mỗi lần ẩn")
+        self.w.windows[self.vdi]["visible"] = True
+        self.w.fg = self.vdi
+        self.assertEqual(self.state()["vdi_state"], "foreground")
+
+    def test_hidden_window_without_vdi_title_is_not_vdi(self):
+        """Cửa sổ ẩn của Citrix không có tiêu đề VDI (wfica32 ẩn) hay của Windows App: VDI đóng thật vẫn là absent."""
+        del self.w.windows[self.vdi]
+        self.w.add(6, "msrdc.exe", "sglife-host.intranet", visible=False)
+        self.w.add(7, "citrix.desktopviewer.app.exe", "", visible=False)
+        self.w.fg = self.chrome
+        self.assertEqual(self.state()["vdi_state"], "absent")
+
+    def test_closed_logs_remaining_vdi_app_windows_once(self):
+        self.assertEqual(self.state()["vdi_state"], "foreground")
+        del self.w.windows[self.vdi]
+        self.w.add(8, "citrix.workspace.app.exe", "Citrix Workspace")
+        self.w.fg = self.chrome
+        with self.assertLogs(get_logger(), level="INFO") as logs:
+            self.assertEqual(self.state()["vdi_state"], "absent")
+            self.assertEqual(self.state()["vdi_state"], "absent")
+        hits = [l for l in logs.output if "cửa sổ của app VDI còn lại" in l]
+        self.assertEqual(len(hits), 1)
+        self.assertIn("Citrix Workspace", hits[0])
 
     def test_vdi_closed_then_reopened(self):
         self.w.fg = self.chrome
@@ -381,6 +416,10 @@ class CitrixSessionSurfaceTest(unittest.TestCase):
         self.w.fg = self.chrome
         self.assertEqual(self.state()["vdi_state"], "background")
         self.w.windows[self.surface]["visible"] = False
+        self.clock.t += 31
+        # thu nhỏ VDI đang Full screen: khung ẩn + mặt phiên ẩn = thu nhỏ (log thật 03/12), không phải VDI đóng
+        self.assertEqual(self.state()["vdi_state"], "minimized")
+        del self.w.windows[self.frame]  # khung đóng hẳn mới là absent
         self.clock.t += 31
         self.assertEqual(self.state()["vdi_state"], "absent")
 

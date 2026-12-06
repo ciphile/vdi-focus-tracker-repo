@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Tác giả | Khang Nguyen, viết cùng AI Claude (Anthropic). App dùng chung cho đồng nghiệp: mỗi người tự cài trên máy mình, tự tạo bot Telegram và key AI riêng |
-| Phiên bản | 2.14.3 (`focus/__init__.py`) |
+| Phiên bản | 2.14.4 (`focus/__init__.py`) |
 | Chạy trên | Windows 10/11 và macOS. Citrix mở bằng app (Workspace / Desktop Viewer) hoặc bằng trình duyệt (mục [4.2](#42-trạng-thái-cửa-sổ-vdi-phóng-to-thu-nhỏ-vừa-vừa-ẩn-trình-duyệt)) |
 | Cần | Python 3.9+. **Chỉ dùng thư viện chuẩn** của Python (`requirements.txt` trống), không cần `pip install` |
 | Ngôn ngữ bot | Tiếng Việt |
@@ -965,6 +965,7 @@ Mỗi mẫu có `vdi_state` là một trong 4 giá trị:
 | **Phóng to** (maximize / toàn màn hình), gõ trong VDI | VDI là cửa sổ foreground; `IsZoomed` hoặc khung cửa sổ phủ màn hình (lệch ≤ 8 px) | Cửa sổ Citrix Viewer đứng đầu danh sách cửa sổ trên màn hình, phủ ≥ 85% một màn hình | `foreground`, `vdi_full` = có |
 | **Gõ trong VDI** (Windows, Citrix Desktop Viewer bản mới) | Cửa sổ ở trước thường là **mặt phiên** `Citrix.EngineUI.App.exe` «MockWindow» chứ không phải khung `Citrix.DesktopViewer.App.exe` (xem «Citrix Desktop Viewer trên Windows» bên dưới). Mặt phiên đang hiện thật, đủ lớn, trong màn hình thì tính là cửa sổ VDI. Khung đã thu nhỏ thì không tính | Không áp dụng | `foreground` |
 | **Full screen của Citrix** (Windows, nút Full screen trên thanh công cụ Citrix; chưa thấy trên máy thật) | Khung Desktop Viewer có thể ẩn, chỉ còn thanh công cụ bé và mặt phiên phủ cả màn hình. Mặt phiên đang hiện nên không bị báo `absent` (tránh báo nhầm «cửa sổ VDI biến mất») | Không áp dụng | `foreground` khi ở trước, `background` khi app khác ở trước, `vdi_full` = có |
+| **Thu nhỏ VDI đang Full screen** (log thật 03/12/2026) | Citrix ẩn hẳn khung Desktop Viewer (và mặt phiên) thay vì thu nhỏ xuống taskbar. Khung ẩn mà tiêu đề vẫn có «Desktop Viewer» = **thu nhỏ**, không phải VDI đóng; log ghi «khung Desktop Viewer đang ẩn» 1 lần. Khung đóng hẳn mới là `absent`, lúc đó log ghi thêm các cửa sổ của app VDI còn lại để dò lỗi | Không áp dụng | `minimized` |
 | **Mở vừa vừa** (không phóng to, không thu nhỏ), gõ trong VDI | VDI foreground, kích thước nào cũng được (miễn ≥ 200×200 px) | Citrix Viewer đứng đầu | `foreground`, `vdi_full` = không. **Vẫn tính là làm trong VDI**; chỉ cộng phút "VDI không toàn màn hình" và gợi ý phóng to (mục 4.5). Lúc VDI nằm sau app khác hay thu nhỏ thì không cộng phút này |
 | Mở vừa vừa, nhưng gõ ở app bên cạnh | App kia foreground | App kia đứng đầu | `background` |
 | **Thu nhỏ** xuống taskbar / Dock | `IsIconic`, hoặc cửa sổ ở toạ độ -32000. Kể cả khi Windows vẫn báo VDI là cửa sổ "đang chọn" | Cửa sổ không còn trong danh sách "đang hiện trên màn hình" nhưng vẫn có trong danh sách mọi cửa sổ, dù tên Citrix Viewer vẫn ở thanh menu | `minimized`: **luôn không tập trung** |
@@ -1759,7 +1760,7 @@ Lịch lễ 2026: bảng có sẵn trong app (chưa tải được bản MOM) ·
 AI: chưa cấu hình key, đang dùng nội dung có sẵn.
 
 🖥️ HỆ THỐNG
-Dung lượng app: 137.1 KB (DB 136.6 KB, backup 0 B, log 489 B) · tự dọn mỗi ngày · phiên bản 2.14.3
+Dung lượng app: 137.1 KB (DB 136.6 KB, backup 0 B, log 489 B) · tự dọn mỗi ngày · phiên bản 2.14.4
 ```
 
 Khi tracker đang chạy: "LÚC NÀY" cho biết trong VDI / VDI thu nhỏ / nằm sau / không thấy / máy khoá, app đang dùng, số giây chưa chạm phím, hôm nay nghỉ hay nghỉ phép; "HÔM NAY" thêm số liệu, điểm, số lần sao nhãng và số lần đã nhắc từng loại (đếm từ `audit.log`); "HỆ THỐNG" thêm cách đọc trạng thái máy (Win32 / CoreGraphics), cảnh báo nhận diện VDI (tối đa 5), CPU/RAM.

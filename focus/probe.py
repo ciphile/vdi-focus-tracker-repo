@@ -259,6 +259,7 @@ class WindowsProbe:
         self.clock = clock
         self._vdi = []           # các cửa sổ VDI chính đã biết
         self._next_scan = 0.0
+        self._hidden_logged = False  # đã ghi log "khung VDI đang ẩn" cho lần ẩn này
         # (hwnd, pid) -> (tên process, hết hạn lúc; 0 = tới lần quên chung). Nhớ theo CẶP cửa sổ + pid, không theo
         # pid: Windows tái sử dụng pid rất nhanh, cửa sổ MỚI của process khác mang pid cũ không được dùng tên cũ.
         self._procs = {}
@@ -432,18 +433,49 @@ class WindowsProbe:
             if known:
                 self._vdi = [h for h, _ in known]
                 return known
-        found = []
+        found, hidden, citrix = [], [], []
         for h in self.api.top_windows():
-            if not self.api.is_visible(h):
-                continue
             title = self.api.title(h)
+            if not self._hidden_logged and title:
+                proc = self.proc_name(h)
+                if proc and (proc in self.cfg["vdi_processes"] or proc.startswith("citrix")):
+                    citrix.append((h, proc, title))
+            if not self.api.is_visible(h):
+                if title and self._hidden_frame(h, title):
+                    hidden.append(h)
+                continue
             if title and self.is_vdi(self.proc_name(h), title, h):
                 kind = self.window_kind(h)
                 if kind:
                     found.append((h, kind))
+        if not found and hidden:
+            # Log thật 03/12: bấm thu nhỏ VDI đang toàn màn hình, Citrix ẩn hẳn khung Desktop Viewer (không còn
+            # IsWindowVisible) thay vì thu nhỏ xuống taskbar: probe báo "absent", bot báo nhầm «VDI đã đóng».
+            # Khung VDI còn đó nhưng ẩn = đang thu nhỏ. Không lưu vào cache: mẫu sau quét lại, khung hiện lại là thấy ngay.
+            if not self._hidden_logged:
+                self._hidden_logged = True
+                get_logger().info("VDI: khung Desktop Viewer đang ẩn (Citrix thu nhỏ kiểu ẩn cửa sổ): tính là thu nhỏ.")
+            self._vdi, self._next_scan = [], now
+            return [(h, "min") for h in hidden]
+        if not found and citrix and self._vdi:
+            # VDI vừa mất: ghi các cửa sổ của app VDI còn lại để lần sau biết Citrix làm gì với khung (1 lần mỗi lần mất)
+            api = self.api
+            get_logger().info("VDI: không thấy khung VDI, cửa sổ của app VDI còn lại: %s", "; ".join(
+                f"{p} «{t[:40]}» hiện={int(api.is_visible(h))} thu_nhỏ={int(api.is_iconic(h))} toạ_độ={api.rect(h)}"
+                for h, p, t in citrix[:6]))
+        self._hidden_logged = False
         self._vdi = [h for h, _ in found]
         self._next_scan = now + RESCAN_SECONDS
         return found
+
+    def _hidden_frame(self, h, title):
+        """Khung Citrix Desktop Viewer bị ẩn: tiến trình VDI của Citrix + tiêu đề có từ khoá VDI ("Desktop Viewer").
+        Cửa sổ ẩn không có tiêu đề VDI (wfica32 ẩn, cửa sổ phụ của Windows App) không tính."""
+        t = title.lower()
+        if not any(kw in t for kw in self.cfg["vdi_title_keywords"]):
+            return False
+        proc = self.proc_name(h)
+        return bool(proc) and proc not in self.browsers and self.is_vdi(proc, title, h)
 
     def sample(self):
         api = self.api
