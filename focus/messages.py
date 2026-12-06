@@ -197,7 +197,9 @@ def vdi_closed(data, p=_persona.DEFAULT):
     hm = lambda t: dt.datetime.fromtimestamp(t).strftime("%H:%M")
     last = (f"Lần cuối bạn làm trong VDI lúc {hm(data['last_input'])}, cách đây {data['minutes']} phút."
             if data.get("last_input") else "")
-    return _join(_persona.lead("away", p),
+    # «ghế đang trống» chỉ khi thật sự đã bỏ VDI lâu (Citrix tự ngắt), vừa gõ xong mà cửa sổ mất thì không trêu rời ghế
+    lead = _persona.lead("away", p) if data.get("locked") or data.get("minutes", 0) >= 10 else ""
+    return _join(lead,
                  f"🔌 Cửa sổ VDI đã đóng từ {hm(data['since'])} (VDI tự ngắt khi không dùng 10–20 phút, hoặc bị đóng).",
                  last,
                  "Thời gian không có VDI không tính là giờ làm. Quay lại thì mở lại VDI nhé."

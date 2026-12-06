@@ -26,7 +26,7 @@ from .storage import get_note
 
 log = get_logger()
 
-VDI_CLOSED_MIN_SECONDS = 60  # cửa sổ VDI mất ít hơn chừng này (kết nối lại, đổi toàn màn hình) không tính
+VDI_CLOSED_MIN_SECONDS = 300  # cửa sổ VDI mất ít hơn chừng này (kết nối lại, Citrix ẩn khung tạm thời) không tính
 DAY_NAMES = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"]
 
 _memo = {}

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from focus import analysis, messages
-from focus.alerts import VDI_CLOSED_GRACE, RealtimeAlerts
+from focus.alerts import VDI_CLOSED_ACTIVE_GRACE, VDI_CLOSED_GRACE, RealtimeAlerts
 from focus.storage import db_path, open_db
 from tests.helpers import TempCase, insert_run, make_cfg, sample, ts
 
@@ -74,16 +74,37 @@ class VdiClosedAlertTest(unittest.TestCase):
         self.t = ts(DAY, "08:00")
         self.run_for(2, idle_grow=True, idle=15 * 60)
         self.run_for(10)  # bắt đầu làm trong VDI
-        self.run_for(2, vdi="absent", proc="chrome.exe")
+        self.run_for(6, vdi="absent", proc="chrome.exe")  # vừa gõ xong mà mất: chờ đủ VDI_CLOSED_ACTIVE_GRACE
         self.assertEqual(len(self.closed()), 1)
         self.assertIsNotNone(self.closed()[0]["last_input"])
 
     def test_reopen_then_close_again_alerts_again(self):
         self.run_for(5)
-        self.run_for(3, vdi="absent", proc="explorer.exe")
+        self.run_for(6, vdi="absent", proc="explorer.exe")
         self.run_for(5)
-        self.run_for(3, vdi="absent", proc="explorer.exe")
+        self.run_for(6, vdi="absent", proc="explorer.exe")
         self.assertEqual(len(self.closed()), 2)
+
+    def test_window_gone_right_after_typing_short_no_alert(self):
+        """Log thật 03/12: gõ trong VDI tới 10:14:21, 10:14:37 cửa sổ VDI mất (chrome ở trước), 10:15:37 bot báo
+        «VDI đã đóng» dù mới đứng dậy 1 phút; 10:16:42 VDI có lại. Citrix chỉ tự ngắt sau 10–20 phút không đụng VDI:
+        vừa gõ xong mà mất dưới 5 phút thì không báo."""
+        self.run_for(60)
+        self.run_for(2.2, vdi="absent", idle_grow=True, proc="chrome.exe")
+        self.run_for(5)
+        self.assertEqual(self.closed(), [])
+
+    def test_window_gone_right_after_typing_long_alerts_without_away_joke(self):
+        self.run_for(30)
+        evs = self.run_for(VDI_CLOSED_ACTIVE_GRACE / 60 + 0.2, vdi="absent", proc="chrome.exe")
+        c = self.closed(evs)
+        self.assertEqual(len(c), 1)
+        self.assertLess(c[0]["minutes"], 10)
+        from focus import persona
+        p = dict(persona.DEFAULT, giong="vui_tuoi")
+        msg = messages.vdi_closed(c[0], p)
+        self.assertTrue(msg.startswith("🔌 Cửa sổ VDI đã đóng"), msg)
+        self.assertNotIn("ghế", msg)
 
     def test_lunch_closure_reported_when_work_resumes(self):
         """Mất lúc nghỉ trưa: không báo trong giờ trưa, vào giờ làm lại mà VDI vẫn mất thì báo."""

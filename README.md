@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Tác giả | Khang Nguyen, viết cùng AI Claude (Anthropic). App dùng chung cho đồng nghiệp: mỗi người tự cài trên máy mình, tự tạo bot Telegram và key AI riêng |
-| Phiên bản | 2.14.2 (`focus/__init__.py`) |
+| Phiên bản | 2.14.3 (`focus/__init__.py`) |
 | Chạy trên | Windows 10/11 và macOS. Citrix mở bằng app (Workspace / Desktop Viewer) hoặc bằng trình duyệt (mục [4.2](#42-trạng-thái-cửa-sổ-vdi-phóng-to-thu-nhỏ-vừa-vừa-ẩn-trình-duyệt)) |
 | Cần | Python 3.9+. **Chỉ dùng thư viện chuẩn** của Python (`requirements.txt` trống), không cần `pip install` |
 | Ngôn ngữ bot | Tiếng Việt |
@@ -1268,8 +1268,8 @@ Nhắc sau 5 phút, còn ở ngoài thì 5 phút nhắc lại, kèm số lần s
 | Nhắc khi | Không chạm phím/chuột (hoặc khoá máy) liên tục `away_alert_minutes` (15) phút trong giờ làm. Tính từ lần chạm cuối, không sớm hơn lúc vào giờ làm / máy thức dậy. Chạm lẻ một lần rồi lại ngồi yên (mục 4.1) không làm đồng hồ về 0 |
 | Quay lại | Chạm phím/chuột ở 2 mẫu 5 giây liền nhau (hoặc mở khoá máy) sau khi đã bị nhắc; chạm lẻ một lần thì chưa báo. Câu chào theo giọng bot, mỗi giọng 7 câu cùng ý, luân phiên, luôn có số phút đã rời máy, ví dụ «Chào mừng quay lại. Bạn rời máy 32 phút. Vào VDI làm tiếp nhé.» (thân mật), «Đội tìm kiếm cứu nạn xin rút quân: bạn đã về sau 32 phút 🚁» (hài hước), «Rời máy 32 phút. Vào VDI làm tiếp.» (sếp khó tính) |
 | Tắt | `"away_alert_minutes": 0`. Không phụ thuộc `/nudge` |
-| VDI tự đóng | Citrix tự ngắt VDI khi không đụng VDI 10–20 phút: máy ảo vẫn chạy nhưng **cửa sổ Desktop Viewer biến mất**. Hôm nay bạn **đã làm trong VDI** (đã gõ phím / rê chuột trong VDI ít nhất một lần) mà cửa sổ mất ≥ 1 phút trong giờ làm thì bot báo ngay 1 lần: «🔌 Cửa sổ VDI đã đóng từ 10:42 … Lần cuối bạn làm trong VDI lúc 10:23, cách đây 20 phút.» Tổng kết ngày có dòng «VDI đã đóng (rời VDI quá lâu): 10:42–11:05», AI nhận trường `vdi_closed` |
-| VDI tự đóng: không báo khi | Nghỉ trưa, ngoài giờ làm (mất lúc trưa mà vào giờ làm vẫn chưa mở lại thì báo lúc đó), sáng chưa mở VDI lần nào, VDI mở sẵn từ sớm nhưng **chưa làm gì trong VDI** (ví dụ mở VDI 07:45 rồi đi pha cà phê, Citrix tự ngắt 08:02: không báo, tổng kết cũng không ghi), máy ngủ / `/pause` / nghỉ phép, cửa sổ mất dưới 1 phút (đang kết nối lại). Tắt hẳn: `"vdi_closed_alert": false` |
+| VDI tự đóng | Citrix tự ngắt VDI khi không đụng VDI 10–20 phút: máy ảo vẫn chạy nhưng **cửa sổ Desktop Viewer biến mất**. Hôm nay bạn **đã làm trong VDI** (đã gõ phím / rê chuột trong VDI ít nhất một lần) mà cửa sổ mất trong giờ làm thì bot báo 1 lần: sau **1 phút** nếu lúc mất bạn đã không đụng VDI ≥ 10 phút (đúng kiểu Citrix tự ngắt), sau **5 phút** nếu vừa gõ trong VDI xong (bấm thu nhỏ, chuyển app, Citrix ẩn khung tạm thời: thường có lại ngay). Câu «ghế đang trống» chỉ dùng khi đã bỏ VDI ≥ 10 phút: «🔌 Cửa sổ VDI đã đóng từ 10:42 … Lần cuối bạn làm trong VDI lúc 10:23, cách đây 20 phút.» Tổng kết ngày có dòng «VDI đã đóng (rời VDI quá lâu): 10:42–11:05», AI nhận trường `vdi_closed` |
+| VDI tự đóng: không báo khi | Nghỉ trưa, ngoài giờ làm (mất lúc trưa mà vào giờ làm vẫn chưa mở lại thì báo lúc đó), sáng chưa mở VDI lần nào, VDI mở sẵn từ sớm nhưng **chưa làm gì trong VDI** (ví dụ mở VDI 07:45 rồi đi pha cà phê, Citrix tự ngắt 08:02: không báo, tổng kết cũng không ghi), máy ngủ / `/pause` / nghỉ phép, cửa sổ mất dưới 1 phút (đang kết nối lại), vừa gõ trong VDI mà cửa sổ mất dưới 5 phút (tổng kết ngày cũng chỉ ghi quãng mất từ 5 phút). Tắt hẳn: `"vdi_closed_alert": false` |
 
 ```
 Bạn đi đâu lâu thế?
@@ -1759,7 +1759,7 @@ Lịch lễ 2026: bảng có sẵn trong app (chưa tải được bản MOM) ·
 AI: chưa cấu hình key, đang dùng nội dung có sẵn.
 
 🖥️ HỆ THỐNG
-Dung lượng app: 137.1 KB (DB 136.6 KB, backup 0 B, log 489 B) · tự dọn mỗi ngày · phiên bản 2.14.2
+Dung lượng app: 137.1 KB (DB 136.6 KB, backup 0 B, log 489 B) · tự dọn mỗi ngày · phiên bản 2.14.3
 ```
 
 Khi tracker đang chạy: "LÚC NÀY" cho biết trong VDI / VDI thu nhỏ / nằm sau / không thấy / máy khoá, app đang dùng, số giây chưa chạm phím, hôm nay nghỉ hay nghỉ phép; "HÔM NAY" thêm số liệu, điểm, số lần sao nhãng và số lần đã nhắc từng loại (đếm từ `audit.log`); "HỆ THỐNG" thêm cách đọc trạng thái máy (Win32 / CoreGraphics), cảnh báo nhận diện VDI (tối đa 5), CPU/RAM.

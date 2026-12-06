@@ -20,8 +20,9 @@ Sự kiện (kind, data):
 - ("phone", {count, window})                   nhiều lần ngồi yên 1–5 phút trước VDI: dấu hiệu cầm điện thoại/iPad
 - ("not_fullscreen", {minutes})                làm trong VDI nhưng VDI không toàn màn hình một lúc lâu
 - ("vdi_closed", {since, last_input, minutes, locked})
-                                               cửa sổ VDI đã thấy hôm nay rồi biến mất >= VDI_CLOSED_GRACE giây
-                                               (Citrix tự ngắt khi không dùng 10–20 phút, hoặc bị đóng). 1 lần mỗi
+                                               cửa sổ VDI đã thấy hôm nay rồi biến mất >= VDI_CLOSED_GRACE giây sau
+                                               khi đã bỏ VDI >= VDI_IDLE_TIMEOUT (Citrix tự ngắt khi không dùng 10–20
+                                               phút), hoặc mất liền >= VDI_CLOSED_ACTIVE_GRACE (bị đóng). 1 lần mỗi
                                                lần mất; mất lúc nghỉ trưa thì báo khi vào giờ làm lại. cfg vdi_closed_alert
 
 Chỉ cảnh báo trong giờ làm (trừ nghỉ trưa, ngày nghỉ). Ra khỏi giờ làm thì mọi đồng hồ về 0.
@@ -42,6 +43,10 @@ PHONE_COOLDOWN_MINUTES = 60
 EPISODE_MIN_SECONDS = 60     # ra ngoài VDI dưới 1 phút (liếc Zalo) không tính là một lần sao nhãng
 MERGE_SECONDS = 60           # nhắc uống nước và nhắc nghỉ tới hạn cách nhau <= chừng này: gộp một tin
 VDI_CLOSED_GRACE = 60        # cửa sổ VDI mất ít hơn chừng này (đang kết nối lại, đổi toàn màn hình) thì bỏ qua
+VDI_IDLE_TIMEOUT = 600       # Citrix chỉ tự ngắt khi không đụng VDI từ chừng này trở lên (thường 10–20 phút)
+VDI_CLOSED_ACTIVE_GRACE = 300  # vừa gõ trong VDI mà cửa sổ mất: không phải Citrix tự ngắt (bấm thu nhỏ, chuyển app,
+                               # Citrix ẩn khung tạm thời). Chỉ báo khi mất liền từ chừng này trở lên (log thật 03/12:
+                               # vừa đứng dậy 1 phút đã báo «VDI đã đóng», 2 phút sau VDI có lại)
 
 
 class RealtimeAlerts:
@@ -234,7 +239,10 @@ class RealtimeAlerts:
         # Chỉ báo khi hôm nay đã thật sự làm trong VDI: mở VDI từ sớm rồi chưa đụng tới, Citrix tự ngắt lúc 8h
         # thì chưa phải "bỏ dở công việc" (log thật 16/10: mở VDI 07:45, báo đóng lúc 08:03 dù chưa làm).
         if (cfg.get("vdi_closed_alert", True) and self.vdi_gone_since is not None and not self.vdi_closed_alerted
-                and self.last_vdi_input is not None and now - self.vdi_gone_since >= VDI_CLOSED_GRACE):
+                and self.last_vdi_input is not None
+                and now - self.vdi_gone_since >= (VDI_CLOSED_GRACE
+                                                  if self.vdi_gone_since - self.last_vdi_input >= VDI_IDLE_TIMEOUT
+                                                  else VDI_CLOSED_ACTIVE_GRACE)):
             self.vdi_closed_alerted = True
             ref = self.last_vdi_input or self.vdi_gone_since
             events.append(("vdi_closed", {"since": self.vdi_gone_since, "last_input": self.last_vdi_input,
