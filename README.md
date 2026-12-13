@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Tác giả | Khang Nguyen, viết cùng AI Claude (Anthropic). App dùng chung cho đồng nghiệp: mỗi người tự cài trên máy mình, tự tạo bot Telegram và key AI riêng |
-| Phiên bản | 2.14.4 (`focus/__init__.py`) |
+| Phiên bản | 2.15.0 (`focus/__init__.py`) |
 | Chạy trên | Windows 10/11 và macOS. Citrix mở bằng app (Workspace / Desktop Viewer) hoặc bằng trình duyệt (mục [4.2](#42-trạng-thái-cửa-sổ-vdi-phóng-to-thu-nhỏ-vừa-vừa-ẩn-trình-duyệt)) |
 | Cần | Python 3.9+. **Chỉ dùng thư viện chuẩn** của Python (`requirements.txt` trống), không cần `pip install` |
 | Ngôn ngữ bot | Tiếng Việt |
@@ -788,6 +788,7 @@ Mỗi tính năng: làm gì · bật/tắt · khoá cấu hình · tình huống
 | 4.23 | Chạy 24/24, chế độ làm bù (OT), tắt app từ Telegram | `/chay247` `/lambu` `/tatapp` | `/chay247 off` `/lambu off` | `run_on_off_days`, `auto_start_at`, `auto_stop_at` |
 | 4.24 | **Danh sách việc** (gom `/plan` `/issue` `/tmrtask`), hỏi cập nhật đầu ngày, 12:45, 16:00 | `/viec` | `/viec off` | `task_checkin_enabled`, `task_checkins`, `task_reply_minutes`, `task_checkin_after_morning_minutes` |
 | 4.25 | Báo giờ tập trung sâu + AI nhận xét 10:17, 12:45, 15:00 | `/baosau` | `/baosau off` | `focus_report_enabled`, `focus_reports` |
+| 4.26 | Câu nói thường ngày: cảm ơn / chào / tạm biệt, hỏi giờ, hỏi số liệu theo khoảng thời gian | `/gio` `/solieu` | — | `work_start`, `work_end`, `lunch_start`, `lunch_end`, `auto_stop_at` |
 
 ### 4.1 Đo tập trung, điểm tập trung, điểm tổng, streak
 
@@ -1760,7 +1761,7 @@ Lịch lễ 2026: bảng có sẵn trong app (chưa tải được bản MOM) ·
 AI: chưa cấu hình key, đang dùng nội dung có sẵn.
 
 🖥️ HỆ THỐNG
-Dung lượng app: 137.1 KB (DB 136.6 KB, backup 0 B, log 489 B) · tự dọn mỗi ngày · phiên bản 2.14.4
+Dung lượng app: 137.1 KB (DB 136.6 KB, backup 0 B, log 489 B) · tự dọn mỗi ngày · phiên bản 2.15.0
 ```
 
 Khi tracker đang chạy: "LÚC NÀY" cho biết trong VDI / VDI thu nhỏ / nằm sau / không thấy / máy khoá, app đang dùng, số giây chưa chạm phím, hôm nay nghỉ hay nghỉ phép; "HÔM NAY" thêm số liệu, điểm, số lần sao nhãng và số lần đã nhắc từng loại (đếm từ `audit.log`); "HỆ THỐNG" thêm cách đọc trạng thái máy (Win32 / CoreGraphics), cảnh báo nhận diện VDI (tối đa 5), CPU/RAM.
@@ -2034,6 +2035,76 @@ Việc: xong 1 hôm nay, còn 4 việc
 
 Cảnh báo tiến độ cũ (`/pace`, mục 4.6) giờ chỉ còn mốc 15:30, vì 10:17 và 12:45 đã có tin báo này.
 
+### 4.26 Câu nói thường ngày (`/gio`, `/solieu`, cảm ơn / chào / tạm biệt)
+
+Trước bản 2.15.0, mọi câu không khớp thao tác nào («cám ơn bro», «đuối quá») đều ra một câu trích + một câu khuyên. Giờ bot tách 3 loại câu thường ngày. Cả 3 loại **không ghi gì, không hỏi OK**, và **số do app tính**, AI chỉ chọn loại câu (lúc AI lỗi thì bot đọc theo từ khoá).
+
+```
+Bạn nhắn một câu tự nhiên
+   |
+   v
+AI chọn action (lỗi thì đọc theo từ khoá)
+   |
+   |-- cảm ơn / ok / chào / tạm biệt     --> xa_giao      --> câu ngắn theo giọng /style --> HẾT
+   |-- hỏi giờ trưa, giờ về, lễ, cuối tuần,
+   |   «đừng tắt bot tối nay»             --> hoi_gio      --> app tính từ giờ làm --> HẾT
+   |-- hỏi một con số theo khoảng thời gian --> hoi_so_lieu --> app cộng số từng ngày --> HẾT
+   |-- than mệt, chán, cần động viên       --> tro_chuyen   --> câu trích + gợi ý (như cũ) --> HẾT
+```
+
+**A. Xã giao (`xa_giao`, không có lệnh gạch chéo)**
+
+| Bạn nhắn | Bot trả lời |
+|---|---|
+| «cám ơn bro», «thanks», «ok bro» | Một câu ngắn, ví dụ «Có gì đâu bạn 😎». Mỗi giọng `/style` có 7 câu, luân phiên không lặp; giọng sếp khó tính không đùa, không emoji |
+| «chào buổi sáng», «hello bot» | Chào lại. Đang trong giờ làm thì thêm 1 dòng số liệu hôm nay |
+| «về nha», «nghỉ đây», «bye» | Tạm biệt + 1 dòng số liệu hôm nay (tập trung sâu / mục tiêu, trong VDI, OT) |
+| «đuối quá», «mệt quá», «chán» | Vẫn là `tro_chuyen`: câu trích + một gợi ý nhỏ |
+
+**C. Hỏi giờ (`/gio`, action `hoi_gio`)**
+
+| Bạn nhắn | Bot trả lời (ví dụ, giờ làm 08:00–17:30, trưa 11:25–12:30) |
+|---|---|
+| «sắp tới giờ nghỉ trưa chưa», `/gio trua` | «🍜 Còn 42m nữa tới giờ nghỉ trưa (11:25).» Đang trưa: còn bao lâu vào làm lại |
+| «hôm nay làm mấy tiếng nữa được nghỉ», «mấy giờ về» | «🏁 Còn 2h 15m tới giờ về (17:30).» Trước giờ trưa thì thêm giờ làm thật còn lại (trừ trưa). Có số liệu thì thêm «Tập trung sâu còn thiếu 36m cho đủ 4h.» Qua giờ về: «làm tiếp trong VDI lúc này được tính là OT» |
+| «lễ tới khi nào» | «🎌 Lễ tới: Christmas Day, T6 25/12 (còn 14 ngày).» Lấy từ lịch lễ (mục 4.9), có cả ngày nghỉ bù |
+| «còn bao lâu tới cuối tuần», «weekend» | «🌴 Còn 1 ngày 10h 11m tới cuối tuần (17:30 thứ Sáu 11/12); còn 2 ngày làm việc kể cả hôm nay.» |
+| «đừng tắt bot nha tối nay code tiếp» | Giờ tắt bot (`auto_stop_at`) từ 21:00 trở đi: «Ok, tối nay bot chạy tới 23:59…». Sớm hơn: bot chỉ lệnh `/giobot <giờ bật> 24:00` để bạn tự đổi (bot không tự đổi). Hôm nay là ngày nghỉ: gợi ý `/lambu on` |
+| `/gio` (không kèm gì) | Giờ trưa + giờ về |
+
+**B. Hỏi số liệu (`/solieu`, action `hoi_so_lieu`)**
+
+Một action có 2 tham số: **đo cái gì** × **khoảng thời gian nào**. App cộng số liệu đã lưu của từng ngày (hôm nay tính lại mới nhất), tự viết câu trả lời, không gọi AI.
+
+| Đo cái gì (`metric`) | Khoảng (`period`) |
+|---|---|
+| `vdi` giờ trong VDI (trong giờ làm + OT) · `sau` tập trung sâu · `ot` · `ngoai` ngoài VDI · `thu_nho` thu nhỏ VDI (giờ + số lần) · `roi_may` (giờ + số lần) · `diem` điểm tổng trung bình · `tat_ca` (không nói rõ: mọi thứ, gọn) | `hom_nay` · `hom_qua` · `N_ngay` (N ngày gần nhất, kể cả hôm nay; «hai ngày nay» = hôm qua + hôm nay) · `tuan_nay` (từ thứ Hai) · `tuan_truoc` · `thang_nay` · `thang_truoc` · `tu_den` («từ 01/12 tới 05/12»), tối đa 93 ngày |
+
+| Bạn nhắn | Bot hiểu |
+|---|---|
+| «tổng thời gian tập trung hôm nay bao nhiêu» | tập trung sâu × hôm nay |
+| «hai ngày nay mình ở trong VDI tổng bao lâu» | giờ trong VDI × 2 ngày gần nhất |
+| «tổng thời gian trong VDI từ đầu tuần» | giờ trong VDI × tuần này |
+| «tuần này OT bao lâu rồi» | OT × tuần này |
+| «tháng này điểm trung bình bao nhiêu» | điểm × tháng này |
+| «hôm qua so với hôm nay sao» | mọi thứ × hôm nay, so với hôm qua |
+| `/solieu ot tuần này` · `/solieu 3 ngày` | gõ lệnh, đọc theo cùng từ khoá |
+
+Ví dụ trả lời:
+
+```
+📊 Giờ trong VDI 2 ngày gần nhất (T5 10/12 – T6 11/12, 2 ngày có số liệu)
+Tổng 9h 30m (trong giờ làm 8h 40m + OT 50m) · trung bình 4h 45m/ngày
+Từng ngày: T5 10/12 4h 10m · T6 11/12 5h 20m
+```
+
+| Chi tiết | Cách tính |
+|---|---|
+| Từng ngày | Hiện khi khoảng có 2–7 ngày có số liệu |
+| So sánh («so với», «so sánh») | Khoảng liền trước cùng số ngày: hôm nay ↔ hôm qua, tuần này (thứ Hai tới hôm nay) ↔ cùng số ngày tuần trước, tháng này ↔ cùng số ngày tháng trước |
+| Ngày không có số liệu (cuối tuần, nghỉ, tracker tắt) | Bỏ qua, dòng đầu ghi số ngày có số liệu |
+| Điểm | Trung bình điểm tổng các ngày làm việc (ngày nghỉ làm bù không chấm điểm), kèm điểm tập trung trung bình |
+
 ---
 
 ## 5. Danh sách lệnh
@@ -2053,6 +2124,8 @@ Bảng dưới đây **sinh tự động từ `focus/actions.py`** (danh sách `
 | Lệnh | Action | Tham số | Nhắn tự nhiên cần OK? | Làm gì | Ví dụ |
 |---|---|---|---|---|---|
 | `/today` `/score` | `xem_hom_nay` | `day` (pastdate, tuỳ chọn) | không | Giờ tập trung sâu, trong/ngoài VDI, điểm, streak, kế hoạch đầu ngày, năng lượng, output, issue. Kèm ngày để xem lại ngày đã qua | `/today` · `/today hôm qua` · `/today 14/10` · «hôm nay mình tập trung được bao nhiêu rồi» · «xem kế hoạch hôm nay» |
+| `/solieu` | `hoi_so_lieu` | `text` (câu hỏi, tuỳ chọn) | không | Đo cái gì (giờ trong VDI, tập trung sâu, OT, ngoài VDI, thu nhỏ VDI, rời máy, điểm) × khoảng nào (hôm nay, hôm qua, N ngày, tuần này/trước, tháng này/trước, từ ngày tới ngày). Số do app cộng (mục 4.26) | `/solieu ot tuần này` · «hai ngày nay mình ở trong VDI tổng bao lâu» · «tháng này điểm trung bình bao nhiêu» · «hôm qua so với hôm nay sao» |
+| `/gio` | `hoi_gio` | `text` (câu hỏi, tuỳ chọn) | không | Còn bao lâu tới giờ nghỉ trưa, giờ về, lễ, cuối tuần; tối nay bot có chạy không. App tự tính từ giờ làm trong settings.json (mục 4.26) | `/gio` · «sắp tới giờ nghỉ trưa chưa» · «hôm nay làm mấy tiếng nữa được nghỉ» · «lễ tới khi nào» · «đừng tắt bot nha tối nay code tiếp» |
 | `/vang` | `xem_vang` | `day` (pastdate, tuỳ chọn) | không | Lần vắng gần nhất (không chạm phím/chuột, khoá máy, máy ngủ): mấy giờ tới mấy giờ, bao lâu; lúc này có đang vắng không; các lần vắng từ 5 phút trong ngày. Kèm ngày để xem ngày đã qua | `/vang` · `/vang hôm qua` · «mình vừa inactive bao lâu» · «hôm nay mình rời máy mấy lần» |
 | `/status` | `xem_trang_thai` | — | không | Tình trạng đầy đủ: lúc này trong hay ngoài VDI, số liệu hôm nay, số lần đã nhắc, cài đặt, AI đã dùng bao nhiêu lượt/từ, còn bao nhiêu quota, CPU/RAM | `/status` |
 | `/report` | `gui_bao_cao` | `day` (pastdate, tuỳ chọn) | không | File báo cáo HTML chi tiết (biểu đồ theo giờ, khối tập trung). Kèm ngày để lấy ngày đã qua | `/report` · `/report hôm qua` |
@@ -2120,7 +2193,8 @@ Bảng dưới đây **sinh tự động từ `focus/actions.py`** (danh sách `
 |---|---|---|
 | `bat_tat_kinh_thanh` | Nút gạt Kinh Thánh: on = lời chào buổi sáng và lời khích lệ dùng Kinh Thánh, off (mặc định khi cài lần đầu) = mọi tin chỉ dùng châm ngôn người thành đạt, danh nhân xưa (cho người không theo đạo); không kèm gì thì đảo trạng thái hiện tại |  |
 | `chon_app_vdi` | Chọn app mở VDI mà bot đo: citrix (chỉ Citrix), winapp (chỉ Windows App / Remote Desktop, tức Azure Virtual Desktop), ca_hai (cả hai); không kèm gì thì xem đang đo app nào |  |
-| `tro_chuyen` | Tâm sự, than mệt, chán, cần động viên, hoặc tin nhắn không thuộc thao tác nào ở trên | «mệt quá» |
+| `xa_giao` | Câu xã giao: cảm ơn, ok, khen, chào hỏi, tạm biệt. Bot đáp ngắn như người, không trích dẫn (mục 4.26) | «cám ơn bro» · «chào buổi sáng» · «về nha nhé» |
+| `tro_chuyen` | Tâm sự, than mệt, chán, buồn, nản, cần động viên (bot trả câu trích + một gợi ý), hoặc tin nhắn không thuộc thao tác nào ở trên | «mệt quá» |
 
 ### 5.2 Lệnh trên máy (CLI)
 
@@ -2208,6 +2282,7 @@ Action có ghi / đổi dữ liệu không?
 | Chỉ xem | Chạy luôn nhưng trước đó gửi 1 dòng «🔎 Mình hiểu là: ...» để bạn thấy bot hiểu thành gì (trừ hỏi AI và trò chuyện) |
 | `hoi_ai` | Câu hỏi trả lời luôn. Riêng bật/tắt chế độ hỏi AI bằng tin nhắn tự nhiên thì phải OK |
 | `tro_chuyen` | Tâm sự, than mệt → một câu khích lệ hợp tình huống |
+| `xa_giao` | Cảm ơn, chào, tạm biệt → một câu ngắn theo giọng, không dòng «🔎 Mình hiểu là» |
 
 ### 6.2 Thẻ xác nhận (render từ `actions.confirm_card()`)
 
@@ -3207,6 +3282,10 @@ Quy tắc:
 - Không đoán bừa tham số bắt buộc; thiếu thì vẫn chọn action và để trống.
 - Nghỉ phép / nghỉ nửa ngày ("chiều nay nghỉ phép", "mai nghỉ buổi sáng") -> "nghi_phep" với part = am (sáng) |
   pm (chiều) | full (cả ngày); "sáng mai"/"chiều mai" = buổi đó của NGÀY MAI. Huỷ nghỉ -> "bao_di_lam".
+- Cảm ơn, khen, «ok bro», chào hỏi, tạm biệt / về đây -> "xa_giao" (loai = cam_on | chao | tam_biet), KHÔNG phải
+  "tro_chuyen". "tro_chuyen" chỉ cho tâm sự, than mệt, chán, cần động viên.
+- Hỏi giờ giấc trong ngày (...) -> "hoi_gio"; dặn đừng tắt bot vì tối nay làm tiếp -> "hoi_gio" hoi = toi_nay.
+- Hỏi một con số theo khoảng thời gian (...) -> "hoi_so_lieu" với metric, period (và so_sanh); text = nguyên câu.
 - Giờ bot (tracker) tự bật / tự tắt ("bật bot lúc 8 rưỡi", "cho bot chạy từ 8h đến 18h") -> "gio_bot" với start / stop
   HH:MM 24h ("6 giờ chiều" = 18:00); hỏi bot chạy mấy giờ -> "gio_bot" không tham số.
 Trả về: {"action": "<tên>", "args": {...}}

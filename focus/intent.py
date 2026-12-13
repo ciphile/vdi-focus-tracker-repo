@@ -38,6 +38,14 @@ Quy tắc:
 - Không đoán bừa tham số bắt buộc; thiếu thì vẫn chọn action và để trống.
 - Nghỉ phép / nghỉ nửa ngày ("chiều nay nghỉ phép", "mai nghỉ buổi sáng") -> "nghi_phep" với part = am (sáng) |
   pm (chiều) | full (cả ngày); "sáng mai"/"chiều mai" = buổi đó của NGÀY MAI. Huỷ nghỉ -> "bao_di_lam".
+- Cảm ơn, khen, «ok bro», chào hỏi, tạm biệt / về đây -> "xa_giao" (loai = cam_on | chao | tam_biet), KHÔNG phải
+  "tro_chuyen". "tro_chuyen" chỉ cho tâm sự, than mệt, chán, cần động viên.
+- Hỏi giờ giấc trong ngày ("sắp tới giờ nghỉ trưa chưa", "mấy giờ về", "làm mấy tiếng nữa được nghỉ", "lễ tới khi
+  nào", "còn bao lâu tới cuối tuần") -> "hoi_gio"; dặn đừng tắt bot vì tối nay làm tiếp -> "hoi_gio" hoi = toi_nay
+  (KHÔNG phải "gio_bot", vì không có giờ cụ thể để đổi).
+- Hỏi một con số theo khoảng thời gian ("tuần này OT bao lâu", "hai ngày nay trong VDI tổng bao lâu", "tổng thời gian
+  tập trung hôm nay", "hôm qua so với hôm nay") -> "hoi_so_lieu" với metric, period (và so_sanh); text = nguyên câu.
+  Câu hỏi số liệu dùng "hoi_so_lieu", KHÔNG dùng "hoi_ai".
 - Giờ bot (tracker) tự bật / tự tắt ("bật bot lúc 8 rưỡi", "cho bot chạy từ 8h đến 18h") -> "gio_bot" với start / stop
   HH:MM 24h ("6 giờ chiều" = 18:00); hỏi bot chạy mấy giờ -> "gio_bot" không tham số.
 Trả về: {{"action": "<tên>", "args": {{...}}}}"""
@@ -82,6 +90,9 @@ def _kw_regex(kw):
     return rx
 
 
+# Câu hỏi giờ / số liệu / xã giao có từ khoá riêng rõ ràng: không nhường cho từ khoá của action ghi nằm trong câu
+# ("đừng tắt bot nha tối nay code tiếp" có "tắt bot" của /giobot nhưng là dặn, không phải đổi giờ).
+NO_WRITE_OVERRIDE = {"hoi_gio", "hoi_so_lieu", "xa_giao"}
 VIEW_VERB_RE = re.compile(r"(?<![a-z])xem(?! xet)(?![a-z])")  # "xem kế hoạch"; "xem xét" là việc, không phải xem
 WEAK_KEYWORDS = {"hom nay", "hom qua"}  # có trong rất nhiều câu ("nghỉ ốm hôm nay"): chỉ thắng khi không có từ khoá nào khác
 
@@ -110,7 +121,8 @@ def by_rules(text, today=None):
                 best_write = (score, m.end(), a, kw)
     # "đã xong báo cáo tuần cho sếp": khớp cả "báo cáo tuần" (xem) lẫn "đã xong" (ghi) -> là ghi output.
     # Câu hỏi thì vẫn là xem ("báo cáo tuần xong chưa?"), có chữ "xem" cũng vậy ("xem kế hoạch hôm nay").
-    if (best and best_write and not best[2].writes and not _looks_like_question(folded)
+    if (best and best_write and not best[2].writes and best[2].name not in NO_WRITE_OVERRIDE
+            and not _looks_like_question(folded)
             and not VIEW_VERB_RE.search(folded)):
         best = best_write
     # Câu hỏi ("tại sao...", "...bao nhiêu?") không phải lệnh ghi: gửi AI trả lời. Riêng hỏi xem tiến độ / mức nhắc
@@ -133,8 +145,8 @@ def by_rules(text, today=None):
             rest = rest[len(lead) + 1:].strip()
             rest = LEAD_RE.sub("", rest, count=1).strip()
             break
-    if action.name == "tro_chuyen":
-        return action, {"text": text}
+    if action.name in ("tro_chuyen", "xa_giao", "hoi_gio", "hoi_so_lieu"):
+        return action, {"text": text}  # loại câu / đo gì / khoảng nào: handler đọc lại cả câu
     if action.name == "gio_bot":  # từ bật/tắt/từ/đến nằm trước giờ: đọc cả câu, không cắt từ khoá
         return action, parse_bot_hours(text)
     if action.name == "hoi_ai":  # "hỏi AI: X" -> X; câu hỏi thường -> cả câu
@@ -227,6 +239,8 @@ def by_ai(cfg, text, today=None):
         raise ValueError("args không phải object")
     if action.name == "tro_chuyen":
         args = {"text": text}
+    elif action.name in ("xa_giao", "hoi_gio", "hoi_so_lieu"):
+        args["text"] = text  # handler cần nguyên câu (AI hay rút gọn)
     return action, args
 
 
@@ -259,7 +273,7 @@ def understand(cfg, text, today=None):
     return action, (clean or {}), source, error
 
 
-SKIP_CROSS_CHECK = ("hoi_ai", "tro_chuyen")
+SKIP_CROSS_CHECK = ("hoi_ai", "tro_chuyen", "xa_giao", "hoi_gio", "hoi_so_lieu")
 
 
 def cross_check(text, action, args, source, today=None):

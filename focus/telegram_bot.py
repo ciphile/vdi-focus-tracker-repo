@@ -1046,7 +1046,7 @@ class TelegramBot:
                 return
             self.ask_confirm(action, args, text, source, intent.cross_check(text, action, args, source, self.today()))
         else:
-            if action.name not in ("hoi_ai", "tro_chuyen"):  # chỉ xem: chạy luôn, nhưng vẫn cho thấy bot hiểu thành gì
+            if action.name not in ("hoi_ai", "tro_chuyen", "xa_giao"):  # chỉ xem: chạy luôn, nhưng vẫn cho thấy bot hiểu thành gì
                 self.send(understood_line(action, args))
             self.run_action(action, args)
 

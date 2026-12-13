@@ -24,7 +24,7 @@ import sys
 import unicodedata
 from dataclasses import dataclass, field
 
-from . import absence, ai_client, autostart, energy, messages, pace, persona, prefs
+from . import absence, ai_client, autostart, energy, messages, pace, persona, prefs, stats_query, talk
 from .analysis import analyze, daily_stats, day_goal_hours, golden_hours, off_day, streak
 from .config import DEFAULTS, STOP_AFTER_KEYS, VDI_CLIENT_NAMES, norm_hhmm, run_window_conflict
 from .logs import audit, get_logger
@@ -740,6 +740,43 @@ def _bible(bot, args):
 def _chat(bot, args):
     text = args.get("text") or ""
     bot.send(bot.encourage(f"người dùng vừa nhắn: \"{text[:300]}\"; {bot.stats_line()}"), raw=True)
+
+
+def _msg_now(bot):
+    """Giờ hiện tại trên ngày của tin nhắn đang xử lý (bot.today())."""
+    now = dt.datetime.now()
+    return dt.datetime.combine(dt.date.fromisoformat(bot.today()), now.time())
+
+
+def _xa_giao(bot, args):
+    """Cảm ơn, chào, tạm biệt: câu ngắn luân phiên theo giọng, không trích dẫn, không gọi AI (bản 2.15.0)."""
+    bot.send(talk.social_reply(bot.cfg, bot.db, args.get("text") or "", args.get("loai"), now=_msg_now(bot)), raw=True)
+
+
+def _hoi_gio(bot, args):
+    """Còn bao lâu tới giờ trưa / giờ về / lễ / cuối tuần, «đừng tắt bot tối nay»: app tự tính (bản 2.15.0)."""
+    state = getattr(bot, "state", None) or {}
+    bot.send(talk.time_reply(bot.cfg, bot.db, args.get("text") or "", args.get("hoi"), now=_msg_now(bot),
+                             manual=bool(state.get("manual"))))
+
+
+def _hoi_so_lieu(bot, args):
+    """Số liệu theo khoảng thời gian (đo cái gì × khoảng nào). Đọc lại câu bằng từ khoá, AI đã bóc tách thì dùng
+    phần AI bóc tách đúng định dạng. App tính số, không gọi AI (bản 2.15.0)."""
+    today = dt.date.fromisoformat(bot.today())
+    q = stats_query.parse_query(args.get("text") or "", today)
+    if args.get("metric") in stats_query.METRICS:
+        q["metric"] = args["metric"]
+    if args.get("period"):
+        q["period"] = str(args["period"])
+        for k in ("from", "to"):
+            if args.get(k):
+                q[k] = str(args[k])
+        if stats_query.period_range(q, today) is None:  # AI ghi khoảng lạ: theo cách đọc từ khoá
+            q.update(stats_query.parse_query(args.get("text") or "", today))
+    if args.get("so_sanh"):
+        q["so_sanh"] = True
+    bot.send(stats_query.answer(bot.db, bot.cfg, q, today))
 
 
 def _aistatus(bot, args):
@@ -1720,8 +1757,39 @@ ACTIONS = [
            keywords=["huy bo", "thoi khong", "cancel"]),
     Action("tro_giup", ["/help", "/start"], "Danh sách lệnh", "Xem danh sách lệnh", _help,
            keywords=["tro giup", "help", "huong dan", "lenh gi"]),
+    Action("hoi_gio", ["/gio"], "Hỏi giờ: nghỉ trưa, giờ về, lễ, cuối tuần",
+           "Hỏi giờ giấc trong ngày, app tự tính: còn bao lâu tới giờ nghỉ trưa (hoi = nghi_trua), mấy giờ về / còn "
+           "mấy tiếng được nghỉ (ve), lễ tới khi nào (le), còn bao lâu tới cuối tuần (cuoi_tuan), «đừng tắt bot tối "
+           "nay, mình code tiếp» (toi_nay); không rõ thì để trống", _hoi_gio,
+           params=[("text", "text", "nguyên câu hỏi", False),
+                   ("hoi", "text", "nghi_trua | ve | le | cuoi_tuan | toi_nay", False)],
+           keywords=["gio nghi trua", "nghi trua chua", "toi gio nghi", "bao lau nua", "may gio ve", "may tieng nua",
+                     "con bao lau", "con may tieng", "gio ve", "le toi", "ngay le toi", "khi nao toi le",
+                     "bao gio toi le", "toi cuoi tuan", "toi weekend", "dung tat bot", "dung co tat bot",
+                     "khong tat bot", "toi nay code", "toi nay lam tiep", "dung tat app"]),
+    Action("hoi_so_lieu", ["/solieu"], "Hỏi số liệu theo khoảng thời gian",
+           "Hỏi một con số trong một khoảng thời gian, app tự cộng: metric = vdi (giờ trong VDI) | sau (tập trung "
+           "sâu) | ot | ngoai (ngoài VDI) | thu_nho (thu nhỏ VDI) | roi_may | diem | tat_ca; period = hom_nay | "
+           "hom_qua | N_ngay (ví dụ 2_ngay = hôm nay và hôm qua) | tuan_nay | tuan_truoc | thang_nay | thang_truoc | "
+           "tu_den (kèm from, to YYYY-MM-DD); so_sanh = true khi hỏi so với khoảng trước (hôm qua so với hôm nay). "
+           "Khác xem_hom_nay: xem_hom_nay là bản tổng kết đầy đủ của một ngày", _hoi_so_lieu,
+           params=[("text", "text", "nguyên câu hỏi", False), ("metric", "text", "đo cái gì", False),
+                   ("period", "text", "khoảng thời gian", False), ("from", "text", "YYYY-MM-DD", False),
+                   ("to", "text", "YYYY-MM-DD", False), ("so_sanh", "flag", "true = so với khoảng trước", False)],
+           keywords=["tong thoi gian", "tong cong", "tong bao lau", "bao lau roi", "ngay nay", "ngay gan day",
+                     "ngay gan nhat", "tu dau tuan", "tu dau thang", "thang nay", "thang truoc", "tuan truoc",
+                     "so voi hom qua", "so voi tuan truoc", "so voi", "so sanh", "trung binh", "diem trung binh",
+                     "ot bao lau", "ot bao nhieu", "thu nho vdi may lan", "thu nho may lan"]),
+    Action("xa_giao", [], "Cảm ơn, chào, tạm biệt",
+           "Câu xã giao: cảm ơn, ok, khen (loai = cam_on), chào hỏi (chao), tạm biệt, về đây, nghỉ đây (tam_biet). "
+           "Bot đáp ngắn như người, không trích dẫn", _xa_giao,
+           params=[("text", "text", "tin nhắn", False), ("loai", "text", "cam_on | chao | tam_biet", False)],
+           keywords=["cam on", "thank", "thanks", "tks", "thx", "chao buoi sang", "xin chao", "chao bip", "hello",
+                     "tam biet", "bye", "ve nha", "nghi day", "ve day", "good night", "hen mai", "ok bro", "oke bro",
+                     "okie"]),
     Action("tro_chuyen", [], "Trò chuyện / động viên",
-           "Tâm sự, than mệt, chán, cần động viên, hoặc tin nhắn không thuộc thao tác nào ở trên", _chat,
+           "Tâm sự, than mệt, chán, buồn, nản, cần động viên (bot trả câu trích + một gợi ý), hoặc tin nhắn không "
+           "thuộc thao tác nào ở trên", _chat,
            params=[("text", "text", "tin nhắn", False)],
            keywords=["chan qua", "met qua", "nan qua", "buon", "stress", "dong vien", "met moi"]),
 ]
@@ -1744,7 +1812,8 @@ def help_text(cfg=None):
 
 # /help: nhóm lệnh + giải thích + ví dụ cụ thể. Thêm action mới thì thêm ví dụ ở đây (thiếu cũng không lỗi).
 HELP_GROUPS = [
-    ("📊 XEM SỐ LIỆU", ["xem_hom_nay", "xem_trang_thai", "xem_vang", "gui_bao_cao", "xem_tuan", "xem_gio_vang"]),
+    ("📊 XEM SỐ LIỆU", ["xem_hom_nay", "xem_trang_thai", "xem_vang", "hoi_so_lieu", "hoi_gio", "gui_bao_cao",
+                       "xem_tuan", "xem_gio_vang"]),
     ("📝 GHI CHÉP TRONG NGÀY", ["ghi_ke_hoach", "ghi_output", "ghi_issue", "ghi_phan_tam", "ghi_viec_ngay_mai",
                                "ghi_nang_luong", "ghi_gio_as400", "tong_ket_ngay", "danh_sach_viec"]),
     ("🌴 NGÀY NGHỈ, NGHỈ PHÉP, TẠM DỪNG", ["nghi_phep", "bao_nghi", "bao_di_lam", "tam_dung", "tiep_tuc"]),
@@ -1808,6 +1877,18 @@ EXAMPLES = {
     "hoi_ai": ("Hỏi AI bất cứ gì; AI biết bạn là ai, làm gì, và tra web cho giá vàng, tỷ giá, tin tức. "
                "/ask on: mọi tin nhắn thường đều gửi AI · /ask off: tắt",
                ["/ask giá vàng SJC hôm nay bao nhiêu", "/ask làm sao để kiếm thêm thu nhập", "/ask on"]),
+    "hoi_gio": ("Còn bao lâu tới giờ nghỉ trưa, giờ về, lễ, cuối tuần; tối nay bot có chạy không. App tự tính từ "
+                "giờ làm trong settings.json", ["/gio", "/gio trua", "sắp tới giờ nghỉ trưa chưa",
+                                                "hôm nay làm mấy tiếng nữa được nghỉ", "lễ tới khi nào",
+                                                "còn bao lâu tới cuối tuần", "đừng tắt bot nha tối nay code tiếp"]),
+    "hoi_so_lieu": ("Đo cái gì (giờ trong VDI, tập trung sâu, OT, ngoài VDI, thu nhỏ VDI, rời máy, điểm) × khoảng "
+                    "nào (hôm nay, hôm qua, N ngày, tuần này/trước, tháng này/trước, từ ngày tới ngày). Số do app cộng",
+                    ["/solieu ot tuần này", "/solieu 3 ngày", "hai ngày nay mình ở trong VDI tổng bao lâu",
+                     "tổng thời gian trong VDI từ đầu tuần", "tuần này OT bao lâu rồi",
+                     "tháng này điểm trung bình bao nhiêu", "hôm qua so với hôm nay sao",
+                     "tổng thời gian tập trung sâu từ 01/12 tới 05/12"]),
+    "xa_giao": ("Cảm ơn, chào, tạm biệt: bot đáp ngắn theo giọng /style, chào trong giờ làm và tạm biệt kèm 1 dòng "
+                "số liệu hôm nay", ["cám ơn bro", "chào buổi sáng", "về nha nhé"]),
     "xin_cau_dong_luc": ("Một câu nói truyền động lực", ["/quote"]),
     "xin_cau_kinh_thanh": ("Một câu Kinh Thánh Tin Lành khích lệ", ["/bible"]),
     "bat_tat_ai_danh_gia": ("Bật/tắt AI tự đánh giá cuối ngày (17:00) và cuối tuần",

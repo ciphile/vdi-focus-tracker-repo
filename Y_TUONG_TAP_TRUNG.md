@@ -55,6 +55,7 @@ File này gom mọi ý tưởng từ lúc bàn đến giờ, chia 4 phần: thó
 | Nhắc cất điện thoại, gợi ý phóng to VDI | — | Theo kiểu "không chạm máy" lặp lại |
 | Cảnh báo tiến độ lúc 15:30 | `/pace` | Chậm so với mục tiêu giờ VDI thì nhắc, đúng nhịp thì khen (10:30 và 14:00 đã thay bằng báo tập trung sâu) |
 | Báo giờ tập trung sâu + AI nhận xét lúc 10:17, 12:45, 15:00 | `/baosau` | Số giờ tập trung sâu tới lúc đó so với nhịp cần, số khối ≥ 20 phút; AI nhận xét 2–3 câu theo giọng. Chỉ ngày làm việc |
+| Hiểu câu nói thường ngày: cảm ơn / chào / tạm biệt đáp ngắn theo giọng (không trích dẫn); hỏi giờ trưa, giờ về, lễ, cuối tuần, «đừng tắt bot tối nay»; hỏi số liệu theo khoảng thời gian («tuần này OT bao lâu», «hai ngày nay trong VDI bao lâu», «hôm qua so với hôm nay») | `/gio`, `/solieu` | Số do app tính, không gọi AI, không ghi gì. README mục 4.26 |
 | Nhắc đứng dậy sau 60 phút tập trung, kèm bài tập mắt / vận động | `/break` | Bật/tắt, đổi số phút. Kèm một dữ kiện nghiên cứu thật (Dunstan 2012, Ekelund 2016, Albulescu 2022) |
 | Nhắc uống nước | `/water on` | **Mặc định tắt** khi cài lần đầu; bật bằng `/water on`, đổi số phút. Kèm dữ kiện nghiên cứu (Borghi 1996, Ganio 2011) |
 | Giọng nhắc theo persona | `/style` | Thân mật, vui tươi, hài hước, sếp khó tính; nhắc tên sếp khi lặp lại |
