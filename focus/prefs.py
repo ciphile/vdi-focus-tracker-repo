@@ -9,6 +9,7 @@
 - pace_check_enabled: /pace on|off      cảnh báo tiến độ ở các mốc trong ngày
 - task_checkin_enabled: /viec on|off   gửi danh sách việc và hỏi cập nhật (đầu ngày, task_checkins)
 - focus_report_enabled: /baosau on|off  báo giờ tập trung sâu + AI nhận xét ở các mốc focus_reports
+- focus_bar_enabled / focus_bar_off_hours: /tudong on|off, /tudong ngoaigio on|off  sơ đồ tập trung sâu 30 phút/lần
 - energy_auto_enabled: /autoenergy on|off   bot tự tính năng lượng lúc tổng kết khi bạn chưa chấm
 - break_enabled, break_minutes: /break on|off|45   nhắc đứng dậy, vận động, tập mắt khi ngồi lâu
 - water_enabled, water_minutes: /water on|off|45   nhắc uống nước
@@ -198,7 +199,7 @@ def set_pace_check(cfg, db, state):
     cfg["pace_check_enabled"] = state == "on"
 
 
-SWITCHES = ("task_checkin_enabled", "focus_report_enabled")  # bật/tắt đơn giản: /viec on|off, /baosau on|off
+SWITCHES = ("task_checkin_enabled", "focus_report_enabled", "focus_bar_enabled", "focus_bar_off_hours")  # bật/tắt đơn giản: /viec on|off, /baosau on|off
 
 
 def set_switch(cfg, db, key, state):

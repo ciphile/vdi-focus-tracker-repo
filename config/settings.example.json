@@ -41,6 +41,10 @@
     "12:45",
     "15:00"
   ],
+  "focus_bar_enabled": true,
+  "focus_bar_off_hours": false,
+  "focus_bar_minutes": 30,
+  "report_file_delete_hours": 37,
   "energy_auto_enabled": true,
   "energy_capacity_hours": 4,
   "plan_prompt_after": "08:00",

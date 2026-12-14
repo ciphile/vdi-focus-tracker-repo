@@ -1046,6 +1046,49 @@ def _baosau(bot, args):
              raw=True)
 
 
+def _tudong_parse(text):
+    """(key, state) từ «on» / «off» / «mac_dinh» / «ngoaigio on|off»; (None, None) nếu không có gì; lỗi -> ("?", None)."""
+    plain = _plain(text or "").strip(" .!")
+    if not plain:
+        return None, None
+    key = "focus_bar_enabled"
+    for w in ("ngoai gio", "ngoaigio", "ngoai_gio", "ot"):
+        if plain.startswith(w + " ") or plain == w:
+            key, plain = "focus_bar_off_hours", plain[len(w):].strip()
+            break
+    state = next((v for w, v in TASK_SWITCH if plain == w), None)
+    return (key, state) if state else ("?", None)
+
+
+TUDONG_WHAT = {"focus_bar_enabled": "tự gửi sơ đồ tập trung sâu",
+               "focus_bar_off_hours": "sơ đồ tập trung sâu cả ngoài giờ (OT, thứ 7, CN, làm bù)"}
+
+
+def _tudong_check(args, cfg):
+    key, state = _tudong_parse(args.get("text"))
+    if key is None:
+        return None
+    if state is None:
+        return "Gõ /tudong on | off, hoặc /tudong ngoaigio on | off."
+    args["mo_ta"] = {"on": "BẬT", "off": "TẮT", "default": "theo settings.json"}[state] + " " + TUDONG_WHAT[key]
+    return None
+
+
+def _tudong(bot, args):
+    cfg = bot.cfg
+    key, state = _tudong_parse(args.get("text"))
+    if state:
+        prefs.set_switch(cfg, bot.db, key, state)
+        audit("FOCUS_BAR_SET", key + "=" + ("on" if cfg[key] else "off"))
+    every = cfg.get("focus_bar_minutes", 30)
+    on, ot = cfg.get("focus_bar_enabled", True), cfg.get("focus_bar_off_hours", False)
+    bot.send(f"Sơ đồ tập trung sâu mỗi {every} phút: {'ĐANG BẬT' if on else 'ĐANG TẮT'} (/tudong on | off). "
+             f"Ngoài giờ (sau {cfg['work_end']}, thứ 7, CN, ngày lễ khi làm bù): {'BẬT' if ot else 'TẮT'} "
+             "(/tudong ngoaigio on | off). Tin sơ đồ mới thay tin cũ.", raw=True)
+    if not state and hasattr(bot, "send_focus_bar"):
+        bot.send_focus_bar(bot.today(), off=bool(off_day(bot.db, cfg, bot.today())))
+
+
 def _autoenergy(bot, args):
     state = args.get("state")
     cfg = bot.cfg
@@ -1690,6 +1733,14 @@ ACTIONS = [
            writes=True, confirm="Cập nhật danh sách việc: {mo_ta}", check=_viec_check, view_without_args=True,
            keywords=["danh sach viec", "viec can lam", "todo", "to do", "task list", "danh sach task",
                      "cap nhat viec", "cap nhat task", "viec hom nay con gi", "con viec gi"]),
+    Action("tu_bao_sau", ["/tudong", "/focusbar"], "Sơ đồ tập trung sâu mỗi 30 phút (bật / tắt)",
+           "Xem ngay sơ đồ thanh ngang giờ tập trung sâu tới mục tiêu 4h; text «on»/«off» bật tắt bot tự gửi sơ đồ "
+           "mỗi 30 phút trong giờ làm (tin mới xoá tin cũ); «ngoaigio on»/«ngoaigio off» bật tắt gửi cả ngoài giờ "
+           "(OT, thứ 7, CN, làm bù). Khác bao_tap_trung_sau: cái đó có chữ + AI nhận xét", _tudong,
+           params=[("text", "text", "on | off | ngoaigio on | ngoaigio off", False)], writes=True,
+           confirm="Chuyển: {mo_ta}", check=_tudong_check, view_without_args=True,
+           keywords=["so do tap trung", "bieu do tap trung", "thanh tap trung", "focus bar", "tu dong bao",
+                     "so do chuyen tam", "bieu do chuyen tam"]),
     Action("bao_tap_trung_sau", ["/baosau", "/focusreport"], "Xem giờ tập trung sâu ngay + AI nhận xét",
            "Báo ngay giờ tập trung sâu hôm nay tới lúc này so với nhịp cần, kèm AI nhận xét ngắn; on/off bật tắt tự "
            "báo ở các mốc trong ngày (mặc định 10:17, 12:45, 15:00)", _baosau,
@@ -1818,7 +1869,7 @@ HELP_GROUPS = [
                                "ghi_nang_luong", "ghi_gio_as400", "tong_ket_ngay", "danh_sach_viec"]),
     ("🌴 NGÀY NGHỈ, NGHỈ PHÉP, TẠM DỪNG", ["nghi_phep", "bao_nghi", "bao_di_lam", "tam_dung", "tiep_tuc"]),
     ("🤖 AI, ĐỘNG VIÊN, CÀI ĐẶT", ["hoi_ai", "xin_cau_dong_luc", "xin_cau_kinh_thanh", "bat_tat_ai_danh_gia",
-                                  "cai_khich_le", "doi_giong", "doi_muc_nhac", "canh_bao_tien_do", "bao_tap_trung_sau",
+                                  "cai_khich_le", "doi_giong", "doi_muc_nhac", "canh_bao_tien_do", "bao_tap_trung_sau", "tu_bao_sau",
                                   "tu_tinh_nang_luong", "nhac_nghi_ngoi", "nhac_uong_nuoc"]),
     ("🛠 HỆ THỐNG", ["gio_bot", "chay_24_24", "che_do_lam_bu", "tat_app", "xem_ai", "xoa_cache_ai", "xem_hieu_nang", "huy", "tro_giup"]),
 ]
@@ -1845,6 +1896,9 @@ EXAMPLES = {
                        "hoãn 2 · bỏ 4 · sửa 2: chữ mới · ưu tiên 3 · hạn 2 25/11 · hoàn tác. /viec off: thôi tự hỏi",
                        ["/viec", "/viec xong 1 3", "/viec mới: test batch ABC; gửi mail SH", "/viec hoãn 2",
                         "/viec off", "danh sách việc hôm nay"]),
+    "tu_bao_sau": ("Sơ đồ thanh ngang giờ tập trung sâu (chỉ icon, không chữ), bot tự gửi mỗi 30 phút trong giờ "
+                   "làm, tin mới thay tin cũ. Ngoài giờ mặc định tắt",
+                   ["/tudong", "/tudong off", "/tudong ngoaigio on", "xem sơ đồ tập trung"]),
     "bao_tap_trung_sau": ("Giờ tập trung sâu tới lúc này so với nhịp cần, kèm AI nhận xét. Bot tự báo lúc 10:17, 12:45, "
                           "15:00 (12:45 gộp với hỏi cập nhật việc)",
                           ["/baosau", "/baosau off", "báo tập trung sâu"]),

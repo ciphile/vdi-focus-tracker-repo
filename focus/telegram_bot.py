@@ -21,8 +21,8 @@ import urllib.error
 import urllib.request
 import uuid
 
-from . import (absence, ai_client, energy, errors, holidays, intent, motivation, net, pace, pending, persona, prefs,
-               progress, tasks)
+from . import (absence, ai_client, energy, errors, focusbar, holidays, intent, motivation, net, pace, pending, persona,
+               prefs, progress, tasks)
 from .actions import (BY_COMMAND, BY_NAME, NUDGE_NAMES, bot_commands, confirm_card, describe, example, help_text, hours_line,
                       ask_toggle, parse_command_args, parse_times, understood_line, validate)
 from . import __version__
@@ -155,6 +155,9 @@ class TelegramAPI:
         return data
 
 
+DELETE_LIMIT_SECONDS = 47.5 * 3600  # Telegram: bot chỉ xoá được tin gửi trong vòng 48 giờ
+
+
 class TelegramBot:
     def __init__(self, cfg, state, api=None):
         self.cfg = cfg
@@ -178,18 +181,21 @@ class TelegramBot:
     def persona_text(self, text):
         return persona.apply(text, self.cfg.get("persona") or persona.DEFAULT)
 
-    def send(self, text, chat_id=None, markup=None, raw=False):
+    def send(self, text, chat_id=None, markup=None, raw=False, html=False):
         """Gửi tin (tự cắt nếu dài). raw=True: không đổi xưng hô (câu AI viết, câu trích dẫn).
-        Trả message_id của đoạn cuối, hoặc None nếu lỗi."""
+        html=True: text là HTML của Telegram (<pre>...), gửi nguyên. Trả message_id của đoạn cuối, hoặc None nếu lỗi."""
         chat_id = chat_id or self.chat_id
         if not chat_id or not text:
             return None
-        text = self.persona_text(text) if not raw else persona.strip_keep(text)
+        if not html:
+            text = self.persona_text(text) if not raw else persona.strip_keep(text)
         log.debug("Gửi Telegram (%s ký tự): %s", len(text), text[:120].replace("\n", " ⏎ "))
         chunks = _split(text, 4000)
         msg_id = None
         for n, chunk in enumerate(chunks):
             params = {"chat_id": chat_id, "text": chunk}
+            if html:
+                params["parse_mode"] = "HTML"
             if markup and n == len(chunks) - 1:
                 params["reply_markup"] = markup
             for attempt in (1, 2):
@@ -207,12 +213,70 @@ class TelegramBot:
         return msg_id
 
     def send_file(self, path, caption=""):
+        """Gửi file báo cáo HTML. Tin có file được hẹn tự xoá sau report_file_delete_hours giờ (file gốc vẫn ở máy)."""
         try:
-            self.api.call("sendDocument", {"chat_id": self.chat_id, "caption": caption},
-                          files={"document": path}, timeout=60)
+            res = self.api.call("sendDocument", {"chat_id": self.chat_id, "caption": caption},
+                                files={"document": path}, timeout=60)
         except Exception as e:
             log.warning("Telegram gửi file lỗi: %s", e)
             self.send(f"Không gửi được file báo cáo: {errors.explain(e)}. Thử lại /report sau nhé.")
+            return None
+        msg_id = ((res or {}).get("result") or {}).get("message_id")
+        hours = self.cfg.get("report_file_delete_hours", 37)
+        if msg_id and hours:
+            with self._lock:
+                queue = self._delete_queue()
+                queue.append([int(msg_id), str(self.chat_id), time.time(), time.time() + hours * 3600])
+                prefs.set_pref(self.db, "file_delete_queue", json.dumps(queue[-200:]))
+        return msg_id
+
+    def _delete_queue(self):
+        try:
+            data = json.loads(prefs.get_pref(self.db, "file_delete_queue") or "[]")
+            return [x for x in data if isinstance(x, list) and len(x) == 4]
+        except (ValueError, TypeError):
+            return []
+
+    def delete_due_files(self, now=None):
+        """Xoá các tin có file báo cáo đã tới hạn (report_file_delete_hours). Telegram chỉ cho bot xoá tin trong 48 giờ:
+        quá hạn đó (máy tắt / ngủ suốt) thì bỏ, ghi audit. Tin thường không bao giờ bị xoá. Trả số tin đã xoá."""
+        now = now or time.time()
+        with self._lock:
+            queue = self._delete_queue()
+            due = [x for x in queue if x[3] <= now]
+            if not due:
+                return 0
+            keep = [x for x in queue if x[3] > now]
+            prefs.set_pref(self.db, "file_delete_queue", json.dumps(keep) if keep else None)
+        done = 0
+        for msg_id, chat, sent, _ in due:
+            if now - sent >= DELETE_LIMIT_SECONDS:
+                log.info("Không xoá được tin file báo cáo %s: đã quá 48 giờ (máy tắt lúc tới hạn).", msg_id)
+                audit("REPORT_FILE_DELETE_EXPIRED", msg_id)
+                continue
+            try:
+                res = self.api.call("deleteMessage", {"chat_id": chat, "message_id": msg_id})
+                if (res or {}).get("ok", True):
+                    done += 1
+                    audit("REPORT_FILE_DELETED", msg_id)
+            except Exception as e:  # tin đã bị xoá tay, mạng lỗi...: bỏ qua, không thử lại mãi
+                log.info("Xoá tin file báo cáo %s lỗi: %s", msg_id, e)
+        if done:
+            log.info("Đã xoá %d tin có file báo cáo cũ trong Telegram (file vẫn ở thư mục reports).", done)
+        return done
+
+    def send_focus_bar(self, day, off=False):
+        """Sơ đồ tập trung sâu (focusbar). Gửi được thì xoá tin sơ đồ trước: chat chỉ giữ tin mới nhất."""
+        text = focusbar.render(self.cfg, self.db, day, off=off)
+        msg_id = self.send(text, html=True)
+        if msg_id is None:
+            return False
+        old = prefs.get_pref(self.db, "focus_bar_msg")
+        prefs.set_pref(self.db, "focus_bar_msg", str(msg_id))
+        if old and old != str(msg_id):
+            self._quiet("deleteMessage", {"chat_id": self.chat_id, "message_id": int(old)})
+        audit("FOCUS_BAR", day)
+        return True
 
     def _quiet(self, method, params):
         try:

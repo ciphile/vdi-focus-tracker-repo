@@ -24,16 +24,17 @@ import sys
 import threading
 import time
 
-from . import holidays, housekeeping, messages, motivation, pace, persona
+from . import focusbar, holidays, housekeeping, messages, motivation, pace, persona
 from .alerts import RealtimeAlerts
 from .analysis import DAY_NAMES, daily_stats, day_goal_hours, golden_hours, in_golden, off_day, off_detail
 from .logs import audit, get_logger
 from .notifier import Notifier
 from .probe import log_limited
-from .schedule import due_jobs, in_leave, in_run_window, is_work_time, offday_ot_due
+from .schedule import due_jobs, in_leave, in_run_window, is_lunch, is_work_time, offday_ot_due
 from .storage import SampleWriter, db_path, get_note, get_pref, mark_sent, open_db, sent_at, set_pref
 
 log = get_logger()
+PURGE_EVERY_SECONDS = 300  # kiểm tra tin có file báo cáo tới hạn xoá mỗi 5 phút
 
 SLEEP_GAP_SECONDS = 120     # 2 mẫu cách nhau lâu hơn mức này = máy vừa ngủ dậy
 PERF_EVERY_SECONDS = 600
@@ -195,6 +196,8 @@ class Tracker:
         # lễ, /off) vẫn chạy để ghi giờ làm bù trong VDI (không nhắc gì, không tính sao nhãng), và bật sớm hơn giờ tự
         # bật cũng được (vẫn tự tắt lúc auto_stop_at).
         self.last_vdi_work = None  # lần cuối đang làm trong VDI (clock); ngày nghỉ làm bù dùng để biết xong buổi chưa
+        self._writer = None       # bộ ghi mẫu đang chạy: ghi hết mẫu đang chờ trước khi tính sơ đồ tập trung
+        self._purge_at = None     # lần kiểm tra xoá tin có file báo cáo gần nhất (mono)
         self.on_start = on_start  # gọi 1 lần khi chắc chắn chạy (trong khung giờ, không phải ngày nghỉ): mở bot
         self.probe = probe
         self.bot = bot
@@ -293,6 +296,29 @@ class Tracker:
         else:
             self.submit(kind, self._send, getattr(messages, kind)(data, self.persona))
 
+    def _focus_bar(self, hhmm, off, leave, paused):
+        """Sơ đồ tập trung sâu mỗi focus_bar_minutes phút (focusbar.py). Tính lại ngay lúc gửi: ghi hết mẫu đang chờ
+        vào DB trước, rồi bot đọc số liệu mới nhất (analyze tính lại khi có mẫu mới)."""
+        if not self.bot or not hasattr(self.bot, "send_focus_bar"):
+            return
+        cfg = self.cfg
+        now = self.now()
+        recent = (self.last_vdi_work is not None
+                  and self.clock() - self.last_vdi_work <= cfg.get("focus_bar_minutes", 30) * 60)
+        if not focusbar.due(cfg, now, work=is_work_time(cfg, hhmm, off, leave), off=bool(off),
+                            lunch=not off and is_lunch(cfg, hhmm), leave_now=in_leave(cfg, hhmm, leave),
+                            paused=paused, worked_recently=recent):
+            return
+        if not mark_sent(self.db, self.day, "bar_" + focusbar.slot(cfg, now).replace(":", "")):
+            return
+        writer = getattr(self, "_writer", None)
+        if writer is not None:
+            try:
+                writer.flush()
+            except Exception as e:  # DB bận: vẫn gửi với số liệu đã ghi
+                log.info("Chưa ghi kịp mẫu mới trước sơ đồ tập trung: %s", e)
+        self.submit("focus_bar", self.bot.send_focus_bar, self.day, bool(off))
+
     def run_jobs(self, hhmm, active, off, note, leave=None, paused=False):
         """paused=True (/pause): không lấy mẫu nên không biết có ngồi máy không. Tổng kết ngày/tuần vẫn gửi đúng giờ,
         hỏi tổng kết vẫn hỏi (qua Telegram, trả lời trên điện thoại được); cảnh báo tiến độ thì bỏ (chưa đánh dấu
@@ -311,6 +337,14 @@ class Tracker:
             if mark_sent(self.db, self.day, "offday_ot"):
                 audit("JOB_OFFDAY_OT", self.day)
                 self.submit("offday_ot", self._send_offday_ot, self.day)
+        self._focus_bar(hhmm, off, leave, paused)
+        mono = getattr(self, "mono", time.monotonic)
+        last = getattr(self, "_purge_at", None)
+        if self.bot and (last is None or mono() - last >= PURGE_EVERY_SECONDS):
+            self._purge_at = mono()
+            purge = getattr(self.bot, "delete_due_files", None)
+            if purge:
+                self.submit("report_file_delete", purge)
         for job in jobs:
             key = self.week_id if job == "weekly" else self.day
             if not self.bot or not mark_sent(self.db, key, job):
@@ -553,6 +587,7 @@ class Tracker:
         if golden:
             log.info("Giờ vàng: %s", golden)
         writer = SampleWriter(self.db, cfg["store_window_titles"])
+        self._writer = writer
         flag = os.path.join(cfg["data_dir"], RESTART_FLAG)
         self._drop_flag(flag)  # file sót lại từ lần trước không được làm bản mới thoát ngay
         step = cfg["sample_seconds"]
