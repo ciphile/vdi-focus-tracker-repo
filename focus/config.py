@@ -119,15 +119,17 @@ DEFAULTS = {
     "focus_report_enabled": True,
     "focus_reports": ["10:17", "12:45", "15:00"],
     # Tự báo tập trung sâu bằng sơ đồ (chỉ icon, không chữ) mỗi focus_bar_minutes phút (bản 2.16.0). Gửi tin mới thì
-    # xoá tin sơ đồ trước (chat chỉ giữ 1 tin mới nhất). focus_bar_off_hours: báo cả ngoài giờ làm (sau giờ về, cuối
+    # xoá tin sơ đồ cũ, chỉ giữ focus_bar_keep tin gần nhất (mặc định 3, để so thanh tiến độ). focus_bar_off_hours: báo cả ngoài giờ làm (sau giờ về, cuối
     # tuần / lễ khi bật làm bù), chỉ khi 30 phút qua có làm trong VDI. Bật/tắt nhanh: /tudong on|off, /tudong ngoaigio on|off.
     "focus_bar_enabled": True,
     "focus_bar_off_hours": False,
     "focus_bar_minutes": 30,
-    # File báo cáo HTML (ngày, tuần, làm bù, /report) gửi qua Telegram: tự xoá tin có file sau chừng này giờ để chat
-    # khỏi đầy file (file gốc vẫn ở thư mục reports trên máy). Telegram chỉ cho bot xoá tin trong 48 giờ nên tối đa 47.
-    # 0 = không xoá.
-    "report_file_delete_hours": 37,
+    "focus_bar_keep": 3,
+    # File báo cáo HTML (ngày, tuần, làm bù, /report) gửi qua Telegram: mỗi ngày lúc report_file_delete_at bot xoá các
+    # tin có file đã gửi trong ngày; lúc đó bot tắt thì lần mở sau (ngày hôm sau, bất kỳ giờ nào) xoá sạch tin còn sót
+    # của các ngày trước. File gốc vẫn ở thư mục reports trên máy; tin thường không bị xoá. "" = không xoá.
+    # Telegram chỉ cho bot xoá tin trong 48 giờ: tin cũ hơn thì bỏ qua (không báo lỗi).
+    "report_file_delete_at": "22:45",
     # Tới giờ tổng kết (daily_summary_at) mà chưa chấm năng lượng (/energy, câu cuối tổng kết 16:45): bot tự tính
     # từ số liệu tập trung (focus/energy.py) và báo bạn. energy_capacity_hours: số giờ tập trung sâu một ngày thì
     # coi là cạn sức. Bật/tắt nhanh: /autoenergy on|off.
@@ -379,10 +381,11 @@ def validate(cfg):
     v = cfg["focus_bar_minutes"]
     if not isinstance(v, int) or isinstance(v, bool) or not 10 <= v <= 120:
         raise ConfigError(f'"focus_bar_minutes" phải là số phút nguyên từ 10 đến 120, đang là {v!r}.')
-    v = cfg["report_file_delete_hours"]
-    if not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v <= 47:
-        raise ConfigError(f'"report_file_delete_hours" phải là số giờ từ 0 (không xoá) tới 47 (Telegram chỉ cho xoá '
-                          f'tin trong 48 giờ), đang là {v!r}.')
+    v = cfg["focus_bar_keep"]
+    if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= 10:
+        raise ConfigError(f'"focus_bar_keep" phải là số tin nguyên từ 1 đến 10, đang là {v!r}.')
+    if cfg["report_file_delete_at"]:
+        cfg["report_file_delete_at"] = _hhmm(cfg["report_file_delete_at"], "report_file_delete_at")
     cfg["weekly_report_day"] = str(cfg["weekly_report_day"]).lower()[:3]
     if cfg["weekly_report_day"] not in WEEKDAYS:
         raise ConfigError(f'"weekly_report_day" phải là một trong {WEEKDAYS}.')

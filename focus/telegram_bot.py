@@ -213,7 +213,7 @@ class TelegramBot:
         return msg_id
 
     def send_file(self, path, caption=""):
-        """Gửi file báo cáo HTML. Tin có file được hẹn tự xoá sau report_file_delete_hours giờ (file gốc vẫn ở máy)."""
+        """Gửi file báo cáo HTML. Tin có file được hẹn tự xoá lúc report_file_delete_at (mặc định 22:45) (file gốc vẫn ở máy)."""
         try:
             res = self.api.call("sendDocument", {"chat_id": self.chat_id, "caption": caption},
                                 files={"document": path}, timeout=60)
@@ -222,36 +222,50 @@ class TelegramBot:
             self.send(f"Không gửi được file báo cáo: {errors.explain(e)}. Thử lại /report sau nhé.")
             return None
         msg_id = ((res or {}).get("result") or {}).get("message_id")
-        hours = self.cfg.get("report_file_delete_hours", 37)
-        if msg_id and hours:
+        if msg_id and self.cfg.get("report_file_delete_at"):
             with self._lock:
                 queue = self._delete_queue()
-                queue.append([int(msg_id), str(self.chat_id), time.time(), time.time() + hours * 3600])
+                queue.append([int(msg_id), str(self.chat_id), time.time(), 0])
                 prefs.set_pref(self.db, "file_delete_queue", json.dumps(queue[-200:]))
         return msg_id
 
     def _delete_queue(self):
         try:
             data = json.loads(prefs.get_pref(self.db, "file_delete_queue") or "[]")
-            return [x for x in data if isinstance(x, list) and len(x) == 4]
+            items = [x for x in data if isinstance(x, list) and len(x) == 4]  # [msg_id, chat, giờ gửi, số lần lỗi mạng]
+            return [x[:3] + [x[3] if 0 <= x[3] < 100 else 0] for x in items]  # bản 2.16.0 lưu giờ hạn ở ô cuối
         except (ValueError, TypeError):
             return []
 
+    def file_due(self, sent, now):
+        """Tin file gửi lúc sent đã tới lúc xoá chưa: gửi trước report_file_delete_at thì xoá từ mốc đó cùng ngày;
+        gửi sau mốc đó thì từ 00:00 hôm sau (lần mở bot / lần kiểm kế tiếp của ngày hôm sau)."""
+        at = self.cfg.get("report_file_delete_at")
+        if not at:
+            return False
+        sent_dt = dt.datetime.fromtimestamp(sent)
+        mark = sent_dt.replace(hour=int(at[:2]) % 24, minute=int(at[3:5]), second=0, microsecond=0)
+        if at == "24:00" or sent_dt >= mark:
+            mark = dt.datetime.combine(sent_dt.date() + dt.timedelta(days=1), dt.time())
+        return now >= mark.timestamp()
+
     def delete_due_files(self, now=None):
-        """Xoá các tin có file báo cáo đã tới hạn (report_file_delete_hours). Telegram chỉ cho bot xoá tin trong 48 giờ:
-        quá hạn đó (máy tắt / ngủ suốt) thì bỏ, ghi audit. Tin thường không bao giờ bị xoá. Trả số tin đã xoá."""
+        """Xoá các tin có file báo cáo đã tới hạn (file_due). Gọi lúc tracker mở lên rồi mỗi phút, nên tin sót của các
+        ngày trước bị xoá ngay lần mở đầu tiên. Không bao giờ báo lỗi cho người dùng: tin không còn / Telegram từ chối
+        thì bỏ; mạng lỗi thì thử lại lần kiểm sau (tối đa 5 lần); quá 48 giờ (Telegram không cho xoá) thì bỏ.
+        Tin thường không bao giờ bị xoá. Trả số tin đã xoá."""
         now = now or time.time()
         with self._lock:
             queue = self._delete_queue()
-            due = [x for x in queue if x[3] <= now]
+            due = [x for x in queue if self.file_due(x[2], now)]
             if not due:
                 return 0
-            keep = [x for x in queue if x[3] > now]
+            keep = [x for x in queue if not self.file_due(x[2], now)]
             prefs.set_pref(self.db, "file_delete_queue", json.dumps(keep) if keep else None)
-        done = 0
-        for msg_id, chat, sent, _ in due:
+        done, retry = 0, []
+        for msg_id, chat, sent, tries in due:
             if now - sent >= DELETE_LIMIT_SECONDS:
-                log.info("Không xoá được tin file báo cáo %s: đã quá 48 giờ (máy tắt lúc tới hạn).", msg_id)
+                log.info("Bỏ qua tin file báo cáo %s: đã quá 48 giờ, Telegram không cho bot xoá.", msg_id)
                 audit("REPORT_FILE_DELETE_EXPIRED", msg_id)
                 continue
             try:
@@ -259,22 +273,42 @@ class TelegramBot:
                 if (res or {}).get("ok", True):
                     done += 1
                     audit("REPORT_FILE_DELETED", msg_id)
-            except Exception as e:  # tin đã bị xoá tay, mạng lỗi...: bỏ qua, không thử lại mãi
-                log.info("Xoá tin file báo cáo %s lỗi: %s", msg_id, e)
+            except urllib.error.HTTPError as e:  # tin đã bị xoá tay / không xoá được: bỏ, không báo lỗi
+                log.info("Tin file báo cáo %s không xoá được (%s), bỏ qua.", msg_id, e)
+            except Exception as e:  # mạng lỗi: thử lại lần sau
+                log.info("Xoá tin file báo cáo %s lỗi mạng: %s", msg_id, e)
+                if tries < 4:
+                    retry.append([msg_id, chat, sent, tries + 1])
+        if retry:
+            with self._lock:
+                queue = self._delete_queue()
+                prefs.set_pref(self.db, "file_delete_queue", json.dumps((queue + retry)[-200:]))
         if done:
             log.info("Đã xoá %d tin có file báo cáo cũ trong Telegram (file vẫn ở thư mục reports).", done)
         return done
 
     def send_focus_bar(self, day, off=False):
-        """Sơ đồ tập trung sâu (focusbar). Gửi được thì xoá tin sơ đồ trước: chat chỉ giữ tin mới nhất."""
+        """Sơ đồ tập trung sâu (focusbar). Gửi được thì xoá các tin sơ đồ cũ, chỉ giữ focus_bar_keep tin gần nhất
+        (mặc định 3, để so thanh tiến độ). Xoá lỗi / tin quá 48 giờ: bỏ qua, không báo lỗi."""
         text = focusbar.render(self.cfg, self.db, day, off=off)
         msg_id = self.send(text, html=True)
         if msg_id is None:
             return False
-        old = prefs.get_pref(self.db, "focus_bar_msg")
-        prefs.set_pref(self.db, "focus_bar_msg", str(msg_id))
-        if old and old != str(msg_id):
-            self._quiet("deleteMessage", {"chat_id": self.chat_id, "message_id": int(old)})
+        keep = self.cfg.get("focus_bar_keep", 3)
+        with self._lock:
+            try:
+                msgs = [int(x) for x in json.loads(prefs.get_pref(self.db, "focus_bar_msgs") or "[]")]
+            except (ValueError, TypeError):
+                msgs = []
+            old = prefs.get_pref(self.db, "focus_bar_msg")  # bản 2.16.0 chỉ lưu 1 tin
+            if old and old.isdigit() and int(old) not in msgs:
+                msgs.insert(0, int(old))
+                prefs.set_pref(self.db, "focus_bar_msg", None)
+            msgs = [m for m in msgs if m != int(msg_id)] + [int(msg_id)]
+            drop, msgs = msgs[:-keep], msgs[-keep:]
+            prefs.set_pref(self.db, "focus_bar_msgs", json.dumps(msgs))
+        for m in drop:
+            self._quiet("deleteMessage", {"chat_id": self.chat_id, "message_id": m})
         audit("FOCUS_BAR", day)
         return True
 

@@ -34,7 +34,7 @@ from .schedule import due_jobs, in_leave, in_run_window, is_lunch, is_work_time,
 from .storage import SampleWriter, db_path, get_note, get_pref, mark_sent, open_db, sent_at, set_pref
 
 log = get_logger()
-PURGE_EVERY_SECONDS = 300  # kiểm tra tin có file báo cáo tới hạn xoá mỗi 5 phút
+PURGE_EVERY_SECONDS = 60  # kiểm tra tin có file báo cáo tới hạn xoá mỗi phút (lần đầu ngay khi mở)
 
 SLEEP_GAP_SECONDS = 120     # 2 mẫu cách nhau lâu hơn mức này = máy vừa ngủ dậy
 PERF_EVERY_SECONDS = 600

@@ -55,8 +55,8 @@ File này gom mọi ý tưởng từ lúc bàn đến giờ, chia 4 phần: thó
 | Nhắc cất điện thoại, gợi ý phóng to VDI | — | Theo kiểu "không chạm máy" lặp lại |
 | Cảnh báo tiến độ lúc 15:30 | `/pace` | Chậm so với mục tiêu giờ VDI thì nhắc, đúng nhịp thì khen (10:30 và 14:00 đã thay bằng báo tập trung sâu) |
 | Báo giờ tập trung sâu + AI nhận xét lúc 10:17, 12:45, 15:00 | `/baosau` | Số giờ tập trung sâu tới lúc đó so với nhịp cần, số khối ≥ 20 phút; AI nhận xét 2–3 câu theo giọng. Chỉ ngày làm việc |
-| Sơ đồ tập trung sâu mỗi 30 phút, chỉ icon: thanh ngang tới mốc 🏁 4h, ô vàng khi chậm nhịp, ô tím khi OT, dải từng giờ, ✅/⬜ việc; tin mới thay tin cũ, tính lại số giờ ngay lúc gửi | `/tudong` | Bật trong giờ làm, ngoài giờ mặc định tắt (`/tudong ngoaigio on`). README mục 4.27 |
-| Tự xoá tin có file báo cáo HTML trong Telegram sau 37 giờ (file vẫn ở máy, tin thường giữ nguyên) | — | `report_file_delete_hours`. Telegram chỉ cho xoá trong 48 giờ |
+| Sơ đồ tập trung sâu mỗi 30 phút, chỉ icon: thanh ngang tới mốc 🏁 4h, ô vàng khi chậm nhịp, ô tím khi OT, dải từng giờ, ✅/⬜ việc; giữ 3 tin gần nhất để so, tính lại số giờ ngay lúc gửi | `/tudong` | Bật trong giờ làm, ngoài giờ mặc định tắt (`/tudong ngoaigio on`). README mục 4.27 |
+| Tự xoá tin có file báo cáo HTML trong Telegram mỗi ngày lúc 22:45; bot tắt lúc đó thì xoá tin sót ngay lần mở hôm sau (file vẫn ở máy, tin thường giữ nguyên, xoá lỗi không báo) | — | `report_file_delete_at`. Telegram chỉ cho xoá trong 48 giờ |
 | Hiểu câu nói thường ngày: cảm ơn / chào / tạm biệt đáp ngắn theo giọng (không trích dẫn); hỏi giờ trưa, giờ về, lễ, cuối tuần, «đừng tắt bot tối nay»; hỏi số liệu theo khoảng thời gian («tuần này OT bao lâu», «hai ngày nay trong VDI bao lâu», «hôm qua so với hôm nay») | `/gio`, `/solieu` | Số do app tính, không gọi AI, không ghi gì. README mục 4.26 |
 | Nhắc đứng dậy sau 60 phút tập trung, kèm bài tập mắt / vận động | `/break` | Bật/tắt, đổi số phút. Kèm một dữ kiện nghiên cứu thật (Dunstan 2012, Ekelund 2016, Albulescu 2022) |
 | Nhắc uống nước | `/water on` | **Mặc định tắt** khi cài lần đầu; bật bằng `/water on`, đổi số phút. Kèm dữ kiện nghiên cứu (Borghi 1996, Ganio 2011) |

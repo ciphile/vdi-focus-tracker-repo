@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Tác giả | Khang Nguyen, viết cùng AI Claude (Anthropic). App dùng chung cho đồng nghiệp: mỗi người tự cài trên máy mình, tự tạo bot Telegram và key AI riêng |
-| Phiên bản | 2.16.0 (`focus/__init__.py`) |
+| Phiên bản | 2.16.1 (`focus/__init__.py`) |
 | Chạy trên | Windows 10/11 và macOS. Citrix mở bằng app (Workspace / Desktop Viewer) hoặc bằng trình duyệt (mục [4.2](#42-trạng-thái-cửa-sổ-vdi-phóng-to-thu-nhỏ-vừa-vừa-ẩn-trình-duyệt)) |
 | Cần | Python 3.9+. **Chỉ dùng thư viện chuẩn** của Python (`requirements.txt` trống), không cần `pip install` |
 | Ngôn ngữ bot | Tiếng Việt |
@@ -459,7 +459,7 @@ Không có `settings.json` thì app dùng mặc định dưới đây. Việc n�
 | Danh sách việc: gửi đầu ngày (5 phút sau lời chào), hỏi cập nhật 12:45 và 16:00, chờ trả lời 5 phút (mục 4.24) | Bật | `/viec on`, `/viec off` | `task_checkin_enabled`, `task_checkins`, `task_reply_minutes` |
 | Báo giờ tập trung sâu + AI nhận xét (mục 4.25) | Bật, 10:17 · 12:45 · 15:00 | `/baosau on`, `/baosau off` | `focus_report_enabled`, `focus_reports` |
 | Sơ đồ tập trung sâu mỗi 30 phút, chỉ icon (mục 4.27) | Bật trong giờ làm, **tắt ngoài giờ** | `/tudong on`, `/tudong off`, `/tudong ngoaigio on` | `focus_bar_enabled`, `focus_bar_off_hours`, `focus_bar_minutes` |
-| Tự xoá tin có file báo cáo HTML trong Telegram (mục 4.27) | Sau 37 giờ | — | `report_file_delete_hours` (0 = không xoá) |
+| Tự xoá tin có file báo cáo HTML trong Telegram (mục 4.27) | Mỗi ngày 22:45, và lúc mở bot hôm sau nếu còn sót | — | `report_file_delete_at` ("" = không xoá) |
 | Mức nhắc khi sao nhãng (**bước 11**) | Vừa | `/nudge nhe`, `/nudge nghiem`, `/nudge off` | `nudge_level` |
 | App mở VDI mà bot đo (mục 4.2) | Cả hai: Citrix và Windows App | `/vdi citrix`, `/vdi winapp`, `/vdi ca_hai` | `vdi_client` |
 | Nhắc rời máy | Sau 15 phút | — | `away_alert_minutes` |
@@ -732,7 +732,7 @@ Với cấu hình mặc định (giờ làm 08:00–17:00, trưa 11:15–12:30, 
   │      suốt giờ làm: nhắc sao nhãng (/nudge), rời máy, đứng dậy (/break), uống nước (/water),
   │        cất điện thoại, phóng to VDI
   │        VDI tự đóng (Citrix ngắt sau khoảng 10–15 phút không dùng): báo ngay
-08:30  ── 📊 sơ đồ tập trung sâu (chỉ icon), rồi mỗi 30 phút một tin mới thay tin cũ (/tudong)
+08:30  ── 📊 sơ đồ tập trung sâu (chỉ icon), rồi mỗi 30 phút một tin, giữ 3 tin gần nhất (/tudong)
 10:17  ── ⏱ báo giờ tập trung sâu tới lúc này + AI nhận xét (/baosau)
 11:15  ── nghỉ trưa: im lặng tới 12:30
 12:45  ── ⏱ báo tập trung sâu + 📋 danh sách việc, hỏi cập nhật (một tin), chờ 5 phút
@@ -792,7 +792,7 @@ Mỗi tính năng: làm gì · bật/tắt · khoá cấu hình · tình huống
 | 4.24 | **Danh sách việc** (gom `/plan` `/issue` `/tmrtask`), hỏi cập nhật đầu ngày, 12:45, 16:00 | `/viec` | `/viec off` | `task_checkin_enabled`, `task_checkins`, `task_reply_minutes`, `task_checkin_after_morning_minutes` |
 | 4.25 | Báo giờ tập trung sâu + AI nhận xét 10:17, 12:45, 15:00 | `/baosau` | `/baosau off` | `focus_report_enabled`, `focus_reports` |
 | 4.26 | Câu nói thường ngày: cảm ơn / chào / tạm biệt, hỏi giờ, hỏi số liệu theo khoảng thời gian | `/gio` `/solieu` | — | `work_start`, `work_end`, `lunch_start`, `lunch_end`, `auto_stop_at` |
-| 4.27 | Sơ đồ tập trung sâu mỗi 30 phút (chỉ icon); tự xoá tin có file báo cáo sau 37 giờ | `/tudong` | `/tudong off` | `focus_bar_enabled`, `focus_bar_off_hours`, `focus_bar_minutes`, `report_file_delete_hours` |
+| 4.27 | Sơ đồ tập trung sâu mỗi 30 phút (chỉ icon, giữ 3 tin gần nhất); tự xoá tin có file báo cáo lúc 22:45 | `/tudong` | `/tudong off` | `focus_bar_enabled`, `focus_bar_off_hours`, `focus_bar_minutes`, `focus_bar_keep`, `report_file_delete_at` |
 
 ### 4.1 Đo tập trung, điểm tập trung, điểm tổng, streak
 
@@ -1765,7 +1765,7 @@ Lịch lễ 2026: bảng có sẵn trong app (chưa tải được bản MOM) ·
 AI: chưa cấu hình key, đang dùng nội dung có sẵn.
 
 🖥️ HỆ THỐNG
-Dung lượng app: 137.1 KB (DB 136.6 KB, backup 0 B, log 489 B) · tự dọn mỗi ngày · phiên bản 2.16.0
+Dung lượng app: 137.1 KB (DB 136.6 KB, backup 0 B, log 489 B) · tự dọn mỗi ngày · phiên bản 2.16.1
 ```
 
 Khi tracker đang chạy: "LÚC NÀY" cho biết trong VDI / VDI thu nhỏ / nằm sau / không thấy / máy khoá, app đang dùng, số giây chưa chạm phím, hôm nay nghỉ hay nghỉ phép; "HÔM NAY" thêm số liệu, điểm, số lần sao nhãng và số lần đã nhắc từng loại (đếm từ `audit.log`); "HỆ THỐNG" thêm cách đọc trạng thái máy (Win32 / CoreGraphics), cảnh báo nhận diện VDI (tối đa 5), CPU/RAM.
@@ -2111,7 +2111,7 @@ Từng ngày: T5 10/12 4h 10m · T6 11/12 5h 20m
 
 ### 4.27 Sơ đồ tập trung sâu mỗi 30 phút (`/tudong`) và tự xoá tin có file báo cáo
 
-**Sơ đồ.** Trong giờ làm, cứ mỗi `focus_bar_minutes` phút (mặc định 30, mốc đầu 08:30) bot gửi một sơ đồ chỉ có icon, không có câu chữ. Tin sơ đồ mới gửi xong thì bot xoá tin sơ đồ trước, nên chat chỉ giữ tin mới nhất. Ngay lúc gửi, tracker ghi hết mẫu đang chờ vào DB rồi **tính lại** giờ tập trung sâu tới đúng phút đó, không lấy số cũ.
+**Sơ đồ.** Trong giờ làm, cứ mỗi `focus_bar_minutes` phút (mặc định 30, mốc đầu 08:30) bot gửi một sơ đồ chỉ có icon, không có câu chữ. Chat giữ `focus_bar_keep` tin sơ đồ gần nhất (mặc định 3) để bạn so thanh tiến độ; gửi tin mới thì tin thứ 4 trở về trước tự xoá. Ngay lúc gửi, tracker ghi hết mẫu đang chờ vào DB rồi **tính lại** giờ tập trung sâu tới đúng phút đó, không lấy số cũ.
 
 ```
 ⏱ 10:56 · 🎯 2h 25m / 4h
@@ -2137,16 +2137,27 @@ Bên dưới sơ đồ có 4 dòng chú thích ngắn:
 |---|---|
 | Giờ trưa, nghỉ phép, `/pause` | Không gửi |
 | Ngoài giờ (sau giờ về, thứ 7, CN, lễ khi `/lambu`) | Mặc định **không** gửi. `/tudong ngoaigio on`: gửi nếu 30 phút qua có làm trong VDI |
-| `/tudong` | Xem trạng thái + gửi sơ đồ ngay (cũng thay tin sơ đồ cũ) |
+| `/tudong` | Xem trạng thái + gửi sơ đồ ngay (tính vào 3 tin giữ lại) |
 | `/tudong off` · `/tudong on` | Tắt / bật tự gửi |
 | `/tudong ngoaigio on` · `/tudong ngoaigio off` | Bật / tắt gửi cả ngoài giờ |
 
-**Tự xoá tin có file báo cáo.** Tin có file HTML đính kèm (báo cáo ngày, tuần, làm bù, `/report`) được bot xoá khỏi Telegram sau `report_file_delete_hours` giờ (mặc định 37). File gốc vẫn nằm trong thư mục `reports` trên máy. Tin nhắn thường không bao giờ bị xoá.
+**Tự xoá tin có file báo cáo.** Tin có file HTML đính kèm (báo cáo ngày, tuần, làm bù, `/report`) được bot xoá khỏi Telegram. File gốc vẫn nằm trong thư mục `reports` trên máy. Tin nhắn thường không bao giờ bị xoá.
 
-| Giới hạn | Vì sao |
+```
+17:35  ── bot gửi file báo cáo ngày (và 17:40 báo cáo tuần ngày thứ Sáu)
+22:45  ── bot đang chạy: xoá các tin có file đã gửi trong ngày
+          bot đã tắt / máy ngủ: chưa xoá được, chờ
+hôm sau, lúc mở bot (giờ nào cũng được)
+       ── việc đầu tiên: xoá sạch tin có file còn sót của các ngày trước
+```
+
+| Tình huống | Bot làm |
 |---|---|
-| Telegram chỉ cho bot xoá tin trong 48 giờ sau khi gửi | Máy tắt / ngủ suốt lúc tới hạn (ví dụ báo cáo chiều thứ Sáu tới hạn sáng thứ Bảy) mà quá 48 giờ thì tin đó ở lại, bạn xoá tay. Muốn chắc: `/chay247 on` và để máy không ngủ |
-| Chỉ áp dụng cho file gửi từ bản 2.16.0 | File cũ bot không biết, xoá tay |
+| Gửi file sau 22:45 (ví dụ làm bù tối) | Xoá từ hôm sau, lần mở bot đầu tiên |
+| Tin đã bị bạn xoá tay, hoặc Telegram từ chối | Bỏ qua, không báo lỗi |
+| Mạng lỗi lúc xoá | Thử lại mỗi phút, tối đa 5 lần, không báo lỗi |
+| Tin đã gửi quá 48 giờ (ví dụ báo cáo chiều thứ Sáu, mà tối thứ Sáu và cả cuối tuần bot tắt, tới sáng thứ Hai mới mở) | Telegram không cho bot xoá: bỏ qua, bạn xoá tay. Muốn chắc: để bot chạy tới 22:45 thứ Sáu |
+| File gửi trước bản 2.16.0 | Bot không biết, bạn xoá tay |
 
 ---
 
@@ -3419,7 +3430,7 @@ Mọi thứ nằm trong thư mục app, trên máy bạn (`data_dir` = `data`, `
 | `energy_auto_enabled` | `/autoenergy on/off` |
 | `task_checkin_enabled`, `focus_report_enabled` | `/viec on/off`, `/baosau on/off` |
 | `focus_bar_enabled`, `focus_bar_off_hours` | `/tudong on/off`, `/tudong ngoaigio on/off` |
-| `focus_bar_msg`, `file_delete_queue` | Tin sơ đồ gần nhất (để xoá khi gửi tin mới); danh sách tin có file báo cáo chờ xoá |
+| `focus_bar_msgs`, `file_delete_queue` | Các tin sơ đồ đang giữ (để xoá tin cũ hơn 3 tin gần nhất); danh sách tin có file báo cáo chờ xoá |
 | `tasks_since`, `tasks_undo` | Ngày bắt đầu dùng danh sách việc (đã chép việc tồn cũ), lần cập nhật gần nhất để `hoàn tác` |
 | `break_enabled`, `break_minutes`, `water_enabled`, `water_minutes` | `/break`, `/water` |
 | `auto_start_at`, `auto_stop_at`, `hours_orig` | `/giobot` (`hours_orig` = giờ trong settings.json trước lần đổi đầu, để `mac_dinh` trả lại), `/chay247` |
@@ -3564,7 +3575,8 @@ Không bắt buộc. Chỉ cần ghi dòng muốn đổi; dòng không có dùng
 | `focus_bar_enabled` | `true` | Sơ đồ tập trung sâu chỉ icon (mục 4.27). Đổi nhanh `/tudong on/off` |
 | `focus_bar_off_hours` | `false` | Gửi sơ đồ cả ngoài giờ (sau giờ về, ngày nghỉ khi làm bù). Đổi nhanh `/tudong ngoaigio on/off` |
 | `focus_bar_minutes` | `30` | Mỗi bao nhiêu phút gửi một sơ đồ (10–120) |
-| `report_file_delete_hours` | `37` | Xoá tin có file báo cáo trong Telegram sau N giờ (0 = không xoá, tối đa 47 vì Telegram chỉ cho xoá trong 48 giờ) |
+| `focus_bar_keep` | `3` | Giữ bao nhiêu tin sơ đồ gần nhất trong chat (1–10), cũ hơn tự xoá |
+| `report_file_delete_at` | `"22:45"` | Giờ xoá mỗi ngày các tin có file báo cáo trong Telegram; tin sót thì xoá lần mở bot hôm sau. `""` = không xoá |
 | `energy_auto_enabled` | `true` | Tới giờ tổng kết mà chưa chấm năng lượng thì bot tự tính và báo (mục 4.10). Đổi nhanh `/autoenergy` |
 | `energy_capacity_hours` | `4` | Số giờ tập trung sâu một ngày thì coi là cạn sức (1–12) |
 

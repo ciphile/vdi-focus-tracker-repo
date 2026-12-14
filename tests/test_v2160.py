@@ -98,7 +98,7 @@ class DueTest(TempCase):
         self.assertEqual(focusbar.slot(self.cfg, at(MON, "10:00")), "10:00")
 
     def test_config_validation(self):
-        for key, bad in (("focus_bar_minutes", 5), ("focus_bar_minutes", 200), ("report_file_delete_hours", 48),
+        for key, bad in (("focus_bar_minutes", 5), ("focus_bar_minutes", 200), ("report_file_delete_at", "25:00"), ("focus_bar_keep", 0),
                          ("focus_bar_off_hours", "yes")):
             cfg = dict(self.cfg)
             cfg[key] = bad
@@ -153,25 +153,61 @@ class BotTest(TempCase):
     def methods(self, name):
         return [p for m, p, f in self.api.calls if m == name]
 
-    def test_new_chart_deletes_previous(self):
-        self.assertTrue(self.bot.send_focus_bar(MON))
-        first = int(get_pref(self.bot.db, "focus_bar_msg"))
-        self.bot.send_focus_bar(MON)
-        self.assertEqual([p["message_id"] for p in self.methods("deleteMessage")], [first])
+    def test_keeps_three_latest_charts(self):
+        ids = []
+        for _ in range(5):
+            self.assertTrue(self.bot.send_focus_bar(MON))
+            ids.append(json.loads(get_pref(self.bot.db, "focus_bar_msgs"))[-1])
+        self.assertEqual(json.loads(get_pref(self.bot.db, "focus_bar_msgs")), ids[-3:])
+        self.assertEqual([p["message_id"] for p in self.methods("deleteMessage")], ids[:2],
+                         "chỉ xoá từ tin thứ 4 trở về trước")
         sends = self.methods("sendMessage")
         self.assertEqual(sends[-1]["parse_mode"], "HTML")
         self.assertTrue(sends[-1]["text"].startswith("<pre>"))
 
-    def test_file_message_deleted_after_37h_only(self):
+    def test_chart_old_single_pref_migrated(self):
+        set_pref(self.bot.db, "focus_bar_msg", "5")
+        for _ in range(3):
+            self.bot.send_focus_bar(MON)
+        self.assertEqual([p["message_id"] for p in self.methods("deleteMessage")], [5])
+        self.assertIsNone(get_pref(self.bot.db, "focus_bar_msg"))
+
+    def send_report(self, sent_at):
         path = Path(self.tmp) / "r.html"
         path.write_text("<html></html>", encoding="utf-8")
+        with mock.patch("focus.telegram_bot.time.time", return_value=sent_at.timestamp()):
+            return self.bot.send_file(str(path), "Báo cáo ngày")
+
+    def test_report_deleted_at_2245_same_day(self):
         self.bot.send("tin thường")
-        mid = self.bot.send_file(str(path), "Báo cáo ngày")
-        self.assertIsNotNone(mid)
-        self.assertEqual(self.bot.delete_due_files(now=time.time() + 36 * 3600), 0)
-        self.assertEqual(self.bot.delete_due_files(now=time.time() + 37 * 3600 + 5), 1)
-        self.assertEqual([p["message_id"] for p in self.methods("deleteMessage")], [mid])
+        mid = self.send_report(at(MON, "17:35"))
+        self.assertEqual(self.bot.delete_due_files(now=at(MON, "22:44").timestamp()), 0)
+        self.assertEqual(self.bot.delete_due_files(now=at(MON, "22:45").timestamp()), 1)
+        self.assertEqual([p["message_id"] for p in self.methods("deleteMessage")], [mid], "tin thường giữ nguyên")
         self.assertEqual(json.loads(get_pref(self.bot.db, "file_delete_queue") or "[]"), [])
+
+    def test_leftover_deleted_next_morning_on_start(self):
+        a = self.send_report(at("2026-12-13", "17:35"))
+        b = self.send_report(at(MON, "23:10"))  # gửi sau 22:45: xoá từ sáng hôm sau
+        self.assertEqual(self.bot.delete_due_files(now=at(MON, "23:30").timestamp()), 1)
+        self.assertEqual(self.bot.delete_due_files(now=at("2026-12-15", "08:05").timestamp()), 1)
+        self.assertEqual([p["message_id"] for p in self.methods("deleteMessage")], [a, b])
+
+    def test_failures_silent(self):
+        import urllib.error
+        mid = self.send_report(at(MON, "17:35"))
+        self.api.call = mock.Mock(side_effect=urllib.error.HTTPError("u", 400, "message to delete not found", {}, None))
+        self.bot.send = mock.Mock()
+        self.assertEqual(self.bot.delete_due_files(now=at(MON, "22:45").timestamp()), 0)
+        self.bot.send.assert_not_called()
+        self.assertEqual(json.loads(get_pref(self.bot.db, "file_delete_queue") or "[]"), [], "không thử lại mãi")
+
+    def test_network_error_retried(self):
+        mid = self.send_report(at(MON, "17:35"))
+        self.api.fail = 1
+        self.assertEqual(self.bot.delete_due_files(now=at(MON, "22:45").timestamp()), 0)
+        self.assertEqual(self.bot.delete_due_files(now=at(MON, "22:46").timestamp()), 1)
+        self.assertEqual([p["message_id"] for p in self.methods("deleteMessage")], [mid])
 
     def test_expired_item_dropped_without_call(self):
         set_pref(self.bot.db, "file_delete_queue", json.dumps([[7, "42", 0, 10]]))
@@ -180,7 +216,7 @@ class BotTest(TempCase):
         self.assertEqual(json.loads(get_pref(self.bot.db, "file_delete_queue") or "[]"), [])
 
     def test_delete_off(self):
-        self.cfg["report_file_delete_hours"] = 0
+        self.cfg["report_file_delete_at"] = ""
         path = Path(self.tmp) / "r.html"
         path.write_text("x", encoding="utf-8")
         self.bot.send_file(str(path), "x")

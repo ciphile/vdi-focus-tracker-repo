@@ -1084,7 +1084,7 @@ def _tudong(bot, args):
     on, ot = cfg.get("focus_bar_enabled", True), cfg.get("focus_bar_off_hours", False)
     bot.send(f"Sơ đồ tập trung sâu mỗi {every} phút: {'ĐANG BẬT' if on else 'ĐANG TẮT'} (/tudong on | off). "
              f"Ngoài giờ (sau {cfg['work_end']}, thứ 7, CN, ngày lễ khi làm bù): {'BẬT' if ot else 'TẮT'} "
-             "(/tudong ngoaigio on | off). Tin sơ đồ mới thay tin cũ.", raw=True)
+             f"(/tudong ngoaigio on | off). Chat giữ {cfg.get('focus_bar_keep', 3)} tin sơ đồ gần nhất, tin cũ hơn tự xoá.", raw=True)
     if not state and hasattr(bot, "send_focus_bar"):
         bot.send_focus_bar(bot.today(), off=bool(off_day(bot.db, cfg, bot.today())))
 
@@ -1735,7 +1735,7 @@ ACTIONS = [
                      "cap nhat viec", "cap nhat task", "viec hom nay con gi", "con viec gi"]),
     Action("tu_bao_sau", ["/tudong", "/focusbar"], "Sơ đồ tập trung sâu mỗi 30 phút (bật / tắt)",
            "Xem ngay sơ đồ thanh ngang giờ tập trung sâu tới mục tiêu 4h; text «on»/«off» bật tắt bot tự gửi sơ đồ "
-           "mỗi 30 phút trong giờ làm (tin mới xoá tin cũ); «ngoaigio on»/«ngoaigio off» bật tắt gửi cả ngoài giờ "
+           "mỗi 30 phút trong giờ làm (giữ 3 tin gần nhất, tin cũ hơn tự xoá); «ngoaigio on»/«ngoaigio off» bật tắt gửi cả ngoài giờ "
            "(OT, thứ 7, CN, làm bù). Khác bao_tap_trung_sau: cái đó có chữ + AI nhận xét", _tudong,
            params=[("text", "text", "on | off | ngoaigio on | ngoaigio off", False)], writes=True,
            confirm="Chuyển: {mo_ta}", check=_tudong_check, view_without_args=True,
@@ -1897,7 +1897,7 @@ EXAMPLES = {
                        ["/viec", "/viec xong 1 3", "/viec mới: test batch ABC; gửi mail SH", "/viec hoãn 2",
                         "/viec off", "danh sách việc hôm nay"]),
     "tu_bao_sau": ("Sơ đồ thanh ngang giờ tập trung sâu (chỉ icon, không chữ), bot tự gửi mỗi 30 phút trong giờ "
-                   "làm, tin mới thay tin cũ. Ngoài giờ mặc định tắt",
+                   "làm, giữ 3 tin gần nhất để so. Ngoài giờ mặc định tắt",
                    ["/tudong", "/tudong off", "/tudong ngoaigio on", "xem sơ đồ tập trung"]),
     "bao_tap_trung_sau": ("Giờ tập trung sâu tới lúc này so với nhịp cần, kèm AI nhận xét. Bot tự báo lúc 10:17, 12:45, "
                           "15:00 (12:45 gộp với hỏi cập nhật việc)",
