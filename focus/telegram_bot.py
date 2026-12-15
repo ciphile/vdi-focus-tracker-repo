@@ -249,6 +249,12 @@ class TelegramBot:
             mark = dt.datetime.combine(sent_dt.date() + dt.timedelta(days=1), dt.time())
         return now >= mark.timestamp()
 
+    def files_due(self, now=None):
+        """Có tin file báo cáo nào tới hạn xoá không (chỉ đọc DB, không gọi mạng) để tracker chỉ gọi việc nền khi cần."""
+        now = now or time.time()
+        with self._lock:
+            return any(self.file_due(x[2], now) for x in self._delete_queue())
+
     def delete_due_files(self, now=None):
         """Xoá các tin có file báo cáo đã tới hạn (file_due). Gọi lúc tracker mở lên rồi mỗi phút, nên tin sót của các
         ngày trước bị xoá ngay lần mở đầu tiên. Không bao giờ báo lỗi cho người dùng: tin không còn / Telegram từ chối

@@ -343,7 +343,8 @@ class Tracker:
         if self.bot and (last is None or mono() - last >= PURGE_EVERY_SECONDS):
             self._purge_at = mono()
             purge = getattr(self.bot, "delete_due_files", None)
-            if purge:
+            has_due = getattr(self.bot, "files_due", None)
+            if purge and (has_due is None or has_due()):  # chỉ ghi log "Việc nền" khi thật sự có tin cần xoá
                 self.submit("report_file_delete", purge)
         for job in jobs:
             key = self.week_id if job == "weekly" else self.day

@@ -130,6 +130,16 @@ class TrackerTest(TempCase):
         t._writer.flush.assert_called_once()
         self.assertIn("report_file_delete", [n for n, _ in self.sent])
 
+    def test_purge_job_only_when_files_due(self):
+        t = self.make(at(MON, "10:31"))
+        t.bot.files_due.return_value = False
+        t.run_jobs("10:31", True, None, {})
+        self.assertNotIn("report_file_delete", [n for n, _ in self.sent], "không có tin tới hạn: không ghi log mỗi phút")
+        t._purge_at = None
+        t.bot.files_due.return_value = True
+        t.run_jobs("10:32", True, None, {})
+        self.assertIn("report_file_delete", [n for n, _ in self.sent])
+
     def test_not_after_hours_by_default(self):
         t = self.make(at(MON, "18:00"))
         t.last_vdi_work = time.time()
@@ -192,6 +202,12 @@ class BotTest(TempCase):
         self.assertEqual(self.bot.delete_due_files(now=at(MON, "23:30").timestamp()), 1)
         self.assertEqual(self.bot.delete_due_files(now=at("2026-12-15", "08:05").timestamp()), 1)
         self.assertEqual([p["message_id"] for p in self.methods("deleteMessage")], [a, b])
+
+    def test_files_due_reads_only(self):
+        self.send_report(at(MON, "17:35"))
+        self.assertFalse(self.bot.files_due(now=at(MON, "22:44").timestamp()))
+        self.assertTrue(self.bot.files_due(now=at(MON, "22:45").timestamp()))
+        self.assertEqual(self.methods("deleteMessage"), [], "chỉ kiểm, không xoá")
 
     def test_failures_silent(self):
         import urllib.error
